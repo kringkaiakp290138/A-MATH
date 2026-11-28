@@ -134,24 +134,24 @@
             <div id="board" class="board"></div>
           </div>
           <div id="fx" class="fx"></div>
+          <div class="legend">
+            <span><i class="sw R"></i>×3 สมการ</span>
+            <span><i class="sw Y"></i>×2 สมการ</span>
+            <span><i class="sw B"></i>×3 เบี้ย</span>
+            <span><i class="sw O"></i>×2 เบี้ย</span>
+          </div>
+          <button id="btnZoom" class="btn tiny ghost zoombtn">ขยายกระดาน</button>
           <div id="stageLoad" class="stage-load hidden"><div class="loadbox"><div class="lt"></div><div class="lb"><i></i></div></div></div>
-        </div>
-        <div class="legend">
-          <span><i class="sw R"></i>×3 สมการ</span>
-          <span><i class="sw Y"></i>×2 สมการ</span>
-          <span><i class="sw B"></i>×3 เบี้ย</span>
-          <span><i class="sw O"></i>×2 เบี้ย</span>
-          <button id="btnZoom" class="btn tiny ghost">ขยายกระดาน</button>
         </div>
         <div id="gStatus" class="gstatus"></div>
         <div id="playArea">
           <div id="rack" class="rack"></div>
           <div id="actPlay" class="actions">
-            <button id="btnSubmit" class="btn primary"><span>✔</span> ลงสมการ</button>
-            <button id="btnRecall" class="btn ghost"><span>↩</span> เก็บคืน</button>
-            <button id="btnShuffle" class="btn ghost"><span>⇄</span> สลับ</button>
-            <button id="btnExchange" class="btn ghost"><span>♻</span> เปลี่ยนเบี้ย</button>
-            <button id="btnPass" class="btn ghost"><span>⏭</span> ผ่าน</button>
+            <button id="btnSubmit" class="btn primary"><span>✔</span><em>ลงสมการ</em></button>
+            <button id="btnRecall" class="btn ghost"><span>↩</span><em>เก็บคืน</em></button>
+            <button id="btnShuffle" class="btn ghost"><span>⇄</span><em>สลับ</em></button>
+            <button id="btnExchange" class="btn ghost"><span>♻</span><em>เปลี่ยนเบี้ย</em></button>
+            <button id="btnPass" class="btn ghost"><span>⏭</span><em>ผ่าน</em></button>
           </div>
           <div id="actExchange" class="actions hidden">
             <span class="hint">แตะเบี้ยที่ต้องการเปลี่ยน</span>
@@ -165,11 +165,11 @@
         </div>
       </div>
       <aside class="gside">
-        <div class="card">
+        <div class="card live-card">
           <div class="cardh">คะแนนสด</div>
           <div id="gLive" class="live"></div>
         </div>
-        <div class="card grow">
+        <div class="card grow log-card">
           <div class="cardh">ประวัติการลง</div>
           <ol id="gLog" class="glog"></ol>
         </div>

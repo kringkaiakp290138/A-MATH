@@ -286,7 +286,8 @@
     S.leaveWatch = function () { D().set(wpath, null); };
   }
   function resetLocal(code) {
-    S.code = code; S.room = null; S.pending = []; S.sel = null; S.rackSig = ''; S.exMode = false; S.exSel = {};
+    if (S.drag) cancelDrag(false);
+    S.code = code; S.room = null; S.pending = []; S.sel = null; S.rackSig = ''; S.exMode = false; S.exSel = {}; S.turnKey = null;
     S.seenMove = null; S.endShown = false; S.timeoutTried = -1; S.botBusy = -1; S.prevRackLen = 0; S.fresh = {}; S.lastAnnounce = 0;
     if (S.use3D) window.AMATH3D.reset();
   }
@@ -492,7 +493,7 @@
       S.use3D = true;
       document.body.classList.add('is3d');
       $('boardWrap').classList.add('hidden');
-      window.AMATH3D.onTap(onCellTap);
+      window.AMATH3D.onTap(null);
       window.AMATH3D.onQuality(showQuality);
       showQuality();
       return true;
@@ -504,10 +505,6 @@
       h += '<div class="cell ' + pr + '" data-r="' + r + '" data-c="' + c + '"></div>';
     }
     b.innerHTML = h;
-    b.addEventListener('click', function (e) {
-      var cell = e.target.closest('.cell'); if (!cell) return;
-      onCellTap(+cell.dataset.r, +cell.dataset.c);
-    });
     sizeBoard();
     return true;
   }
@@ -558,34 +555,129 @@
   }
 
   /* ---------- ลากเบี้ยไปวาง ---------- */
+  /* ---------- ลากเบี้ย (วิธีเดียวในการลงเบี้ย) ----------
+     ลากจากแป้นไปวางบนกระดาน / ลากเบี้ยบนกระดานไปช่องอื่น / ลากกลับแป้น / ลากสลับตำแหน่งในแป้น
+     บนจอสัมผัส เบี้ยที่ลากจะลอยเหนือนิ้วเล็กน้อย เพื่อให้เห็นช่องที่จะวาง */
+  function canPlace(gm) { return !!gm && !gm.over && isMyTurn(gm) && !S.exMode && !S.busy && !S.watch; }
+  function dropPoint(d, e) { return { x: e.clientX, y: e.clientY - (d.touch ? d.lift : 0) }; }
+  function cellAtPoint(x, y) {
+    var el = document.elementFromPoint(x, y); if (!el) return null;
+    if (S.use3D) return el.tagName === 'CANVAS' && el.closest('#stage3d') ? window.AMATH3D.cellAt(x, y) : null;
+    var c = el.closest('#board .cell'); return c ? { r: +c.dataset.r, c: +c.dataset.c } : null;
+  }
+  function rackSlotAt(x, y) {
+    var el = document.elementFromPoint(x, y); if (!el || !el.closest('#rack')) return -1;
+    var t = el.closest('#rack > *');
+    return t ? Array.prototype.indexOf.call($('rack').children, t) : 7;
+  }
+  function showDrop(cell, ok) {
+    var key = cell ? cell.r + '_' + cell.c : null;
+    if (S.dropKey === key && S.dropOk === ok) return;
+    S.dropKey = key; S.dropOk = ok;
+    if (S.use3D) { window.AMATH3D.setDrop(key, ok); return; }
+    Array.prototype.forEach.call(document.querySelectorAll('#board .cell.drop, #board .cell.nodrop'), function (c) { c.classList.remove('drop', 'nodrop'); });
+    if (cell) { var el = $('board').children[cell.r * 15 + cell.c]; if (el) el.classList.add(ok ? 'drop' : 'nodrop'); }
+  }
+  function ghostFor(d, gm) {
+    var g;
+    if (d.src === 'rack') { g = d.el.cloneNode(true); g.className = d.el.className.replace(/\b(sel|fresh)\b/g, ''); }
+    else {
+      var k = (gm.racks[S.uid] || [])[d.i];
+      g = document.createElement('div'); g.className = 'rtile' + (k === '?' ? ' blank' : '') + (A.show(d.f).length > 1 ? ' dual' : '');
+      g.innerHTML = esc(A.show(d.f)) + (A.PTS[k] ? '<span class="p">' + A.PTS[k] + '</span>' : '');
+    }
+    var w = Math.max(44, (document.querySelector('#rack .rtile') || {}).offsetWidth || 52);
+    g.className += ' ghost'; g.style.width = w + 'px'; g.style.height = w + 'px';
+    document.body.appendChild(g);
+    d.base = w;
+    /* ขนาดช่องบนจอ: ตอนลากผ่านกระดาน เบี้ยจะย่อเท่าช่อง เพื่อให้เห็นกรอบช่องที่จะวาง */
+    var cp = 0;
+    if (S.use3D) { var p1 = window.AMATH3D.screenPos(['7_7']), p2 = window.AMATH3D.screenPos(['7_8']); if (p1 && p2) cp = Math.hypot(p2.x - p1.x, p2.y - p1.y); }
+    else { var c0 = $('board').children[0]; if (c0) cp = c0.offsetWidth; }
+    d.cellPx = cp ? Math.max(20, Math.min(w, Math.round(cp * 1.08))) : w;
+    return g;
+  }
+  function cancelDrag(restore) {
+    var d = S.drag; if (!d) return;
+    S.drag = null; S.dragging = false;
+    if (d.ghost) d.ghost.remove();
+    showDrop(null);
+    if (restore && d.src === 'board' && d.started) S.pending.push(d.pend);
+  }
   function bindDrag() {
-    var d = null;
+    function begin(e, info) {
+      info.x = e.clientX; info.y = e.clientY; info.id = e.pointerId; info.touch = e.pointerType !== 'mouse'; info.started = false;
+      S.drag = info;
+    }
     $('rack').addEventListener('pointerdown', function (e) {
-      var t = e.target.closest('.rtile'); if (!t || t.classList.contains('used') || S.exMode) return;
-      d = { i: +t.dataset.i, x: e.clientX, y: e.clientY, el: t, moved: false, ghost: null, id: e.pointerId };
+      if (e.button > 0 || S.drag) return;
+      var t = e.target.closest('.rtile'); if (!t || t.classList.contains('used') || S.exMode || S.watch) return;
+      var gm = game(); if (!gm || gm.over) return;
+      begin(e, { src: 'rack', i: +t.dataset.i, el: t });
     });
+    /* จับเบี้ยที่วางไว้บนกระดาน (ดักก่อนถึงกระดาน 3 มิติ เพื่อไม่ให้กลายเป็นการเลื่อนกระดาน) */
+    $('stage').addEventListener('pointerdown', function (e) {
+      if (e.button > 0 || S.drag) return;
+      var gm = game(); if (!canPlace(gm) || !S.pending.length) return;
+      var cell = cellAtPoint(e.clientX, e.clientY); if (!cell) return;
+      var pi = S.pending.findIndex(function (p) { return p.r === cell.r && p.c === cell.c; });
+      if (pi < 0) return;
+      e.stopPropagation(); e.preventDefault();
+      begin(e, { src: 'board', i: S.pending[pi].i, f: S.pending[pi].f, pend: S.pending[pi] });
+    }, true);
     window.addEventListener('pointermove', function (e) {
-      if (!d || e.pointerId !== d.id) return;
-      if (!d.moved && Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y) > 10) {
-        var gm = game(); if (!gm || gm.over) { d = null; return; }
-        d.moved = true; S.dragging = true; S.sel = d.i;
-        var g = d.el.cloneNode(true); g.className = d.el.className.replace(/\b(sel|fresh)\b/g, '') + ' ghost'; g.style.width = d.el.offsetWidth + 'px'; g.style.height = d.el.offsetHeight + 'px';
-        document.body.appendChild(g); d.ghost = g;
-        SFX.play('pick'); renderGame();
+      var d = S.drag; if (!d || e.pointerId !== d.id) return;
+      var gm = game();
+      if (!d.started) {
+        if (Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y) < 6) return;
+        if (!gm || gm.over) { cancelDrag(false); return; }
+        d.started = true; S.dragging = true;
+        if (d.src === 'board') S.pending = S.pending.filter(function (p) { return p !== d.pend; });
+        d.ghost = ghostFor(d, gm);
+        d.lift = d.touch ? Math.round(d.ghost.offsetHeight * 0.95) : 0;
+        SFX.play(d.src === 'board' ? 'lift' : 'pick'); renderGame();
       }
-      if (d.moved) { d.ghost.style.left = e.clientX + 'px'; d.ghost.style.top = e.clientY + 'px'; e.preventDefault(); }
+      e.preventDefault();
+      var pt = dropPoint(d, e);
+      d.ghost.style.left = pt.x + 'px'; d.ghost.style.top = pt.y + 'px';
+      var cell = cellAtPoint(pt.x, pt.y), gs = (cell ? d.cellPx : d.base) + 'px';
+      if (d.ghost.style.width !== gs) { d.ghost.style.width = gs; d.ghost.style.height = gs; d.ghost.classList.toggle('over', !!cell); }
+      showDrop(cell, !!cell && canPlace(gm) && !gm.board[cell.r + '_' + cell.c]);
     }, { passive: false });
     function end(e) {
-      if (!d || e.pointerId !== d.id) return;
-      var dd = d; d = null;
-      if (!dd.moved) return;
+      var d = S.drag; if (!d || e.pointerId !== d.id) return;
+      if (!d.started) { S.drag = null; if (d.src === 'rack' && !S.exMode) S.tapHint = true; return; }
       S.suppressClick = true; setTimeout(function () { S.suppressClick = false; }, 60);
-      dd.ghost.remove(); S.dragging = false;
-      var cell = null, el = document.elementFromPoint(e.clientX, e.clientY);
-      if (S.use3D) { if (el && el.tagName === 'CANVAS') cell = window.AMATH3D.cellAt(e.clientX, e.clientY); }
-      else { var c = el && el.closest('.cell'); if (c) cell = { r: +c.dataset.r, c: +c.dataset.c }; }
-      if (cell && e.type === 'pointerup') { S.selFrom = { x: e.clientX, y: e.clientY }; onCellTap(cell.r, cell.c); }
-      else { S.sel = null; renderGame(); }
+      if (e.type === 'pointercancel') { cancelDrag(true); renderGame(); return; }
+      var gm = game(), pt = dropPoint(d, e), cell = cellAtPoint(pt.x, pt.y), slot = rackSlotAt(pt.x, pt.y);
+      cancelDrag(false);
+      if (cell) {
+        var key = cell.r + '_' + cell.c;
+        if (!canPlace(gm)) { toast(isMyTurn(gm) ? 'ตอนนี้ยังวางเบี้ยไม่ได้' : 'ยังไม่ถึงตาคุณ วางเบี้ยได้เฉพาะตาของตัวเอง', true); renderGame(); return; }
+        if (gm.board[key]) { if (d.src === 'board') S.pending.push(d.pend); renderGame(); return; }
+        /* ถ้าช่องนั้นมีเบี้ยที่เพิ่งวางอยู่ เบี้ยเดิมกลับแป้น */
+        S.pending = S.pending.filter(function (p) { return !(p.r === cell.r && p.c === cell.c); });
+        var i = d.i, k = (gm.racks[S.uid] || [])[i];
+        var put = function (f) {
+          var g2 = game(); if (!canPlace(g2) || g2.board[key]) { renderGame(); return; }
+          if (S.use3D) window.AMATH3D.flyFrom(pt.x, pt.y);
+          S.pending = S.pending.filter(function (p) { return p.i !== i && !(p.r === cell.r && p.c === cell.c); });
+          S.pending.push({ i: i, r: cell.r, c: cell.c, f: f });
+          setTimeout(function () { SFX.play('place'); }, S.use3D ? 200 : 0);
+          renderGame();
+        };
+        if (d.src === 'board') put(d.f);
+        else if (A.needsChoice(k)) { renderGame(); pickFace(k, put); }
+        else put(k);
+        return;
+      }
+      /* วางลงแป้น: จัดตำแหน่งใหม่ (เบี้ยจากกระดานก็กลับแป้นตรงนั้น) */
+      if (slot >= 0) {
+        var from = S.view.indexOf(d.i);
+        if (from >= 0) { S.view.splice(from, 1); S.view.splice(Math.min(slot, S.view.length), 0, d.i); }
+        SFX.play('lift');
+      } else if (d.src === 'board') SFX.play('lift');
+      renderGame();
     }
     window.addEventListener('pointerup', end);
     window.addEventListener('pointercancel', end);
@@ -646,6 +738,15 @@
       if (fresh) setTimeout(function () { bagDraw(fresh); }, fdelay);
     }
     S.pending = S.pending.filter(function (p) { return !gm.board[p.r + '_' + p.c]; });
+    /* เปลี่ยนตา (ลงแล้ว ผ่าน หมดเวลา หรือจบเกม) → เบี้ยที่วางค้างกลับแป้นทั้งหมด */
+    var tk = gm.moveNo + ':' + gm.turn + ':' + (gm.over ? 1 : 0);
+    if (S.turnKey !== tk) {
+      S.turnKey = tk;
+      if (S.drag) cancelDrag(false);
+      S.pending = [];
+      if (pkCb) { pkCb = null; modal('mdPick', false); }
+    }
+    if (!canPlace(gm) && !S.busy && S.pending.length) S.pending = [];
 
     $('gCode').textContent = S.solo ? 'กับบอท' : S.code;
     $('gBag').textContent = bagCountOf(gm);
@@ -665,11 +766,11 @@
     var pend = {};
     S.pending.forEach(function (p) { pend[p.r + '_' + p.c] = p; });
     var check = pendingCheck(gm, rack);
-    var hints = (S.sel !== null && !gm.over) ? hintCells(gm) : [];
+    var hints = (S.dragging && canPlace(gm)) ? hintCells(gm) : [];
     if (boardReady && S.use3D) {
       var D3 = window.AMATH3D;
       D3.update(gm.board, S.pending.map(function (p) { return { r: p.r, c: p.c, k: rack[p.i], f: p.f }; }), lastCells);
-      D3.setFocus(!gm.over && (S.sel !== null || S.pending.length > 0 || S.dragging || !$('mdPick').classList.contains('hidden')));
+      D3.setFocus(isMyTurn(gm) && !S.watch);
       D3.setPendingState(check && assistOn() ? (check.ok ? 'ok' : 'bad') : 'none');
       D3.setHints(hints);
       D3.setBag(bagCountOf(gm));
@@ -700,8 +801,8 @@
       st.classList.add(check.ok ? 'ok' : 'bad');
       st.textContent = check.ok ? '✓ สมการถูกต้อง ลงแล้วได้ ' + check.score + ' คะแนน' + (check.bingo ? ' (รวมบิงโก)' : '') : '✗ ' + check.err;
     }
-    else if (mine) st.textContent = 'ถึงตาคุณแล้ว ลากหรือแตะเบี้ยไปวาง แล้วกด ลงสมการ';
-    else st.textContent = (S.room.players[gm.order[gm.turn]] && S.room.players[gm.order[gm.turn]].bot ? pname(gm.order[gm.turn]) + ' กำลังคิด…' : (S.watch ? 'ตาของ ' : 'รอ ') + pname(gm.order[gm.turn]) + ' คิดสมการ…') + (S.watch ? '' : ' (วางเบี้ยเตรียมไว้ก่อนได้)');
+    else if (mine) st.textContent = S.exMode ? 'แตะเบี้ยที่ต้องการเปลี่ยน แล้วกด ยืนยันเปลี่ยน' : 'ถึงตาคุณแล้ว ลากเบี้ยไปวางบนกระดาน แล้วกด ลงสมการ';
+    else st.textContent = S.room.players[gm.order[gm.turn]] && S.room.players[gm.order[gm.turn]].bot ? pname(gm.order[gm.turn]) + ' กำลังคิด…' : (S.watch ? 'ตาของ ' : 'รอ ') + pname(gm.order[gm.turn]) + ' คิดสมการ…';
 
     $('btnSubmit').disabled = !mine || !S.pending.length || S.busy;
     $('btnRecall').disabled = !S.pending.length;
@@ -919,7 +1020,6 @@
       if (k === '?') cls += ' blank';
       if (k === '+/-' || k === '×/÷') cls += ' dual';
       if (used[i]) cls += ' used';
-      if (S.sel === i) cls += ' sel';
       if (S.exMode && S.exSel[i]) cls += ' ex';
       var st = '';
       if (S.fresh && S.fresh[i] && S.freshAt) { var dl = S.freshAt - Date.now() + (i - Math.min.apply(null, Object.keys(S.fresh).map(Number))) * 140; if (dl > -600) { cls += ' fresh'; st = ' style="animation-delay:' + Math.max(0, dl) + 'ms"'; } }
@@ -952,30 +1052,8 @@
   /* ---------------- การวางเบี้ย ---------------- */
   function onRackTap(i) {
     var gm = game(); if (!gm || gm.over) return;
-    if (S.exMode) { if (S.exSel[i]) delete S.exSel[i]; else S.exSel[i] = 1; renderGame(); return; }
-    if (S.pending.some(function (p) { return p.i === i; })) return;
-    S.sel = S.sel === i ? null : i;
-    var el = document.querySelector('.rtile[data-i="' + i + '"]');
-    if (el) { var rc = el.getBoundingClientRect(); S.selFrom = { x: rc.left + rc.width / 2, y: rc.top + rc.height / 2 }; }
-    SFX.play('pick');
-    renderGame();
-  }
-  function onCellTap(r, c) {
-    var gm = game(); if (!gm || gm.over || S.exMode) return;
-    var key = r + '_' + c;
-    var pi = S.pending.findIndex(function (p) { return p.r === r && p.c === c; });
-    if (pi >= 0) { S.pending.splice(pi, 1); SFX.play('lift'); renderGame(); return; }
-    if (gm.board[key] || S.sel === null) return;
-    var i = S.sel, k = (gm.racks[S.uid] || [])[i], from = S.selFrom;
-    S.sel = null;
-    function put(f) {
-      if (S.use3D && from) window.AMATH3D.flyFrom(from.x, from.y);
-      S.pending.push({ i: i, r: r, c: c, f: f });
-      setTimeout(function () { SFX.play('place'); }, S.use3D ? 330 : 0);
-      renderGame();
-    }
-    if (A.needsChoice(k)) pickFace(k, put); else put(k);
-    renderGame();
+    if (S.exMode) { if (S.exSel[i]) delete S.exSel[i]; else S.exSel[i] = 1; SFX.play('pick'); renderGame(); return; }
+    if (S.tapHint) { S.tapHint = false; toast(canPlace(gm) ? 'ลากเบี้ยไปวางบนกระดาน' : 'ยังไม่ถึงตาคุณ'); }
   }
   var pkCb = null;
   function pickFace(k, cb) {
@@ -988,7 +1066,12 @@
     var gm = game(); if (!isMyTurn(gm) || !S.pending.length || S.busy) return;
     var rack = gm.racks[S.uid];
     var v = A.validateMove(gm.board, S.pending.map(function (p) { return { r: p.r, c: p.c, k: rack[p.i], f: p.f }; }));
-    if (!v.ok) { toast(v.err, true); SFX.play('error'); if (S.use3D) window.AMATH3D.shake(); return; }
+    if (!v.ok) {
+      toast(v.err + ' (เบี้ยกลับแป้นแล้ว)', true); SFX.play('error');
+      if (S.use3D) window.AMATH3D.shake();
+      setTimeout(function () { S.pending = []; renderGame(); }, S.use3D ? 450 : 0);
+      return;
+    }
     var moveNo = gm.moveNo, pl = S.pending.map(function (p) { return { i: p.i, r: p.r, c: p.c, f: p.f }; });
     S.busy = true; renderGame();
     txGame(S.code, function (cur) {
@@ -1014,7 +1097,8 @@
   function startExchange() {
     var gm = game(); if (!isMyTurn(gm)) return;
     if (gm.bag.length < A.MIN_BAG_EXCHANGE) { toast('เบี้ยในถุงเหลือไม่ถึง 5 ตัว เปลี่ยนเบี้ยไม่ได้', true); return; }
-    S.pending = []; S.sel = null; S.exMode = true; S.exSel = {}; renderGame();
+    if (S.drag) cancelDrag(false);
+    S.pending = []; S.exMode = true; S.exSel = {}; renderGame();
   }
   function confirmExchange() {
     var gm = game(); var idx = Object.keys(S.exSel).map(Number);
@@ -1150,7 +1234,7 @@
     bindDrag();
     $('rack').addEventListener('click', function (e) { if (S.suppressClick) return; var t = e.target.closest('.rtile'); if (t && !t.classList.contains('used')) onRackTap(+t.dataset.i); });
     $('btnSubmit').onclick = submit;
-    $('btnRecall').onclick = function () { if (S.pending.length) SFX.play('lift'); S.pending = []; S.sel = null; renderGame(); };
+    $('btnRecall').onclick = function () { if (S.pending.length) SFX.play('lift'); S.pending = []; renderGame(); };
     $('btnShuffle').onclick = function () { for (var i = S.view.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = S.view[i]; S.view[i] = S.view[j]; S.view[j] = t; } renderGame(); };
     $('btnExchange').onclick = startExchange;
     $('btnExOk').onclick = confirmExchange;
