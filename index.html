@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#0b1220">
+<title>A-MATH ออนไลน์</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Mitr:wght@400;500;600&family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="amath.css">
+</head>
+<body>
+<div class="bg"><i class="b1"></i><i class="b2"></i><i class="b3"></i><div class="grid"></div></div>
+<div id="app">
+
+  <!-- ================= หน้าแรก ================= -->
+  <section id="scrHome" class="screen">
+    <div class="home">
+      <header class="hero card glow">
+        <div class="logo">
+          <span class="lt" style="--i:0">A</span><span class="lt op" style="--i:1">−</span><span class="lt" style="--i:2">M</span><span class="lt" style="--i:3">A</span><span class="lt" style="--i:4">T</span><span class="lt" style="--i:5">H</span>
+        </div>
+        <p class="sub">เกมต่อสมการคณิตศาสตร์ · เล่นออนไลน์ 2–4 คน · ฝึกกับบอท · เข้าชมการแข่งขัน</p>
+        <div id="modeBadge" class="badge hidden"></div>
+        <div id="homeLoad" class="loadbox"><div class="lt"></div><div class="lb"><i></i></div></div>
+      </header>
+
+      <div class="card profile stagger" style="--i:1">
+        <div id="meAvatar" class="avatar big">?</div>
+        <label class="fld grow">ชื่อของฉัน
+          <input id="inName" maxlength="16" placeholder="พิมพ์ชื่อเล่น" autocomplete="off">
+        </label>
+      </div>
+
+      <div class="tiles">
+        <button id="btnCreate" class="action-card primary stagger" style="--i:2">
+          <span class="ic">＋</span><b>สร้างห้องใหม่</b><small>ได้รหัส 4 หลัก ให้เพื่อนเข้าร่วม</small>
+        </button>
+        <button id="btnBot" class="action-card bot stagger" style="--i:3">
+          <span class="ic">🤖</span><b>เล่นกับบอท</b><small>ฝึกคนเดียว เลือกระดับได้ 3 ระดับ</small>
+        </button>
+        <div class="action-card join stagger" style="--i:4">
+          <span class="ic">#</span><b>เข้าห้องด้วยรหัส</b>
+          <input id="inCode" class="codein" inputmode="numeric" maxlength="4" placeholder="• • • •" autocomplete="off">
+          <div class="row">
+            <button id="btnJoin" class="btn primary">เข้าร่วมเล่น</button>
+            <button id="btnWatch" class="btn ghost">👁 เข้าชม</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card stats stagger" style="--i:5">
+        <div class="stat"><span class="n" id="stGames">0</span><span class="l">เกมที่เล่น</span></div>
+        <div class="stat"><span class="n" id="stWins">0</span><span class="l">ชนะ</span></div>
+        <div class="stat"><span class="n" id="stBest">0</span><span class="l">คะแนนสูงสุด</span></div>
+        <div class="stat"><span class="n" id="stBingo">0</span><span class="l">บิงโก</span></div>
+      </div>
+
+      <div class="foot">
+        <button id="btnRulesHome" class="btn link">📖 อ่านกติกา</button>
+        <p id="homeMsg" class="msg"></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= ห้องรอ ================= -->
+  <section id="scrLobby" class="screen hidden">
+    <div class="lobby">
+      <div class="card codecard stagger" style="--i:0">
+        <div class="cap">รหัสห้อง</div>
+        <div id="lbCode" class="code">----</div>
+        <div class="row center">
+          <button id="btnCopy" class="btn ghost small">⧉ คัดลอกรหัส</button>
+          <span id="lbWatch" class="pill">👁 ผู้ชม 0</span>
+        </div>
+        <p class="hint">ให้เพื่อนกรอกรหัสนี้ที่หน้าแรก · เล่นได้ 2–4 คน · คนอื่นกด 👁 เข้าชม ได้</p>
+      </div>
+
+      <div class="card stagger" style="--i:1">
+        <div class="cardh">ผู้เล่น <span id="lbCount" class="pill">0/4</span></div>
+        <ul id="lbPlayers" class="plist"></ul>
+        <div id="lbBotWrap" class="row botrow hidden">
+          <select id="lbBotLevel">
+            <option value="easy">บอทง่าย</option>
+            <option value="medium" selected>บอทปานกลาง</option>
+            <option value="hard">บอทยาก</option>
+          </select>
+          <button id="btnAddBot" class="btn ghost">＋ เพิ่มบอท</button>
+        </div>
+      </div>
+
+      <div class="card stagger" style="--i:2">
+        <div class="cardh">ตั้งค่าเกม</div>
+        <label class="fld" id="lbTimeWrap">เวลาต่อตา
+          <select id="lbTime">
+            <option value="60">1 นาที</option>
+            <option value="120">2 นาที</option>
+            <option value="180">3 นาที</option>
+            <option value="300">5 นาที</option>
+          </select>
+        </label>
+        <p id="lbTimeView" class="hint"></p>
+        <label id="lbAssistWrap" class="switch"><input type="checkbox" id="lbAssist" checked><span class="sl"></span><span>ช่วยตรวจสมการขณะวาง (บอกถูก/ผิด และคะแนนที่จะได้)</span></label>
+        <p id="lbAssistView" class="hint"></p>
+      </div>
+
+      <div class="lobby-cta stagger" style="--i:3">
+        <button id="btnStart" class="btn primary big pulse">เริ่มเกม</button>
+        <p id="lbWait" class="hint hidden"><span class="dots"></span> รอเจ้าของห้องกดเริ่มเกม</p>
+        <button id="btnLeave" class="btn link">ออกจากห้อง</button>
+        <p id="lbMsg" class="msg"></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= หน้าเล่น ================= -->
+  <section id="scrGame" class="screen hidden">
+    <header class="gbar">
+      <button id="btnMenu" class="icon" title="เมนู">☰</button>
+      <div class="gcode"><span id="gMode" class="chip">ห้อง</span> <b id="gCode"></b></div>
+      <div class="spacer"></div>
+      <span id="gWatch" class="pill sm hidden">👁 0</span>
+      <span class="pill sm">🎒 <b id="gBag">0</b></span>
+      <div id="gTimer" class="gtimer">--:--</div>
+      <button id="btnSound" class="icon" title="เปิด/ปิดเสียง">🔊</button>
+    </header>
+    <div class="glayout">
+      <div class="gmain">
+        <div id="gPlayers" class="players"></div>
+        <div id="stage" class="stage">
+          <div id="stage3d" class="stage3d"></div>
+          <div id="boardWrap" class="board-wrap">
+            <div id="board" class="board"></div>
+          </div>
+          <div id="fx" class="fx"></div>
+          <div id="stageLoad" class="stage-load hidden"><div class="loadbox"><div class="lt"></div><div class="lb"><i></i></div></div></div>
+        </div>
+        <div class="legend">
+          <span><i class="sw R"></i>×3 สมการ</span>
+          <span><i class="sw Y"></i>×2 สมการ</span>
+          <span><i class="sw B"></i>×3 เบี้ย</span>
+          <span><i class="sw O"></i>×2 เบี้ย</span>
+          <button id="btnZoom" class="btn tiny ghost">ขยายกระดาน</button>
+        </div>
+        <div id="gStatus" class="gstatus"></div>
+        <div id="playArea">
+          <div id="rack" class="rack"></div>
+          <div id="actPlay" class="actions">
+            <button id="btnSubmit" class="btn primary"><span>✔</span> ลงสมการ</button>
+            <button id="btnRecall" class="btn ghost"><span>↩</span> เก็บคืน</button>
+            <button id="btnShuffle" class="btn ghost"><span>⇄</span> สลับ</button>
+            <button id="btnExchange" class="btn ghost"><span>♻</span> เปลี่ยนเบี้ย</button>
+            <button id="btnPass" class="btn ghost"><span>⏭</span> ผ่าน</button>
+          </div>
+          <div id="actExchange" class="actions hidden">
+            <span class="hint">แตะเบี้ยที่ต้องการเปลี่ยน</span>
+            <button id="btnExOk" class="btn primary">ยืนยันเปลี่ยน</button>
+            <button id="btnExCancel" class="btn ghost">ยกเลิก</button>
+          </div>
+        </div>
+        <div id="watchPanel" class="watch-panel hidden">
+          <div class="wp-ic">👁</div>
+          <div><b>โหมดผู้ชม</b><small>ไม่แสดงเบี้ยในมือของผู้เล่น เพื่อป้องกันการบอกเบี้ยให้อีกฝ่าย</small></div>
+        </div>
+      </div>
+      <aside class="gside">
+        <div class="card">
+          <div class="cardh">คะแนนสด</div>
+          <div id="gLive" class="live"></div>
+        </div>
+        <div class="card grow">
+          <div class="cardh">ประวัติการลง</div>
+          <ol id="gLog" class="glog"></ol>
+        </div>
+      </aside>
+    </div>
+  </section>
+</div>
+
+<!-- หน้าต่างเลือกค่าเบี้ย -->
+<div id="mdPick" class="modal hidden">
+  <div class="mbox">
+    <h3 id="pkTitle">เลือกค่าของเบี้ย</h3>
+    <div id="pkOpts" class="pick"></div>
+    <button id="pkCancel" class="btn link">ยกเลิก</button>
+  </div>
+</div>
+
+<!-- ตั้งค่าเล่นกับบอท -->
+<div id="mdBot" class="modal hidden">
+  <div class="mbox">
+    <h3>🤖 เล่นกับบอท</h3>
+    <label class="fld">จำนวนบอท
+      <select id="bsCount">
+        <option value="1">1 ตัว (เล่น 2 คน)</option>
+        <option value="2">2 ตัว (เล่น 3 คน)</option>
+        <option value="3">3 ตัว (เล่น 4 คน)</option>
+      </select>
+    </label>
+    <label class="fld">ระดับความเก่ง
+      <select id="bsLevel">
+        <option value="easy">ง่าย</option>
+        <option value="medium" selected>ปานกลาง</option>
+        <option value="hard">ยาก</option>
+      </select>
+    </label>
+    <p id="bsHint" class="hint left"></p>
+    <label class="fld">เวลาต่อตา
+      <select id="bsTime">
+        <option value="60">1 นาที</option>
+        <option value="120">2 นาที</option>
+        <option value="180" selected>3 นาที</option>
+        <option value="300">5 นาที</option>
+      </select>
+    </label>
+    <label class="switch"><input type="checkbox" id="bsAssist" checked><span class="sl"></span><span>ช่วยตรวจสมการขณะวาง (บอกถูก/ผิด และคะแนนที่จะได้)</span></label>
+    <p id="bsMsg" class="msg"></p>
+    <button id="bsStart" class="btn primary big">เริ่มเล่น</button>
+    <button id="bsCancel" class="btn link">ยกเลิก</button>
+  </div>
+</div>
+
+<!-- หน้าต่างยืนยัน -->
+<div id="mdConfirm" class="modal hidden">
+  <div class="mbox">
+    <h3 id="cfTitle"></h3>
+    <p id="cfText" class="hint"></p>
+    <div class="row center">
+      <button id="cfOk" class="btn primary">ตกลง</button>
+      <button id="cfCancel" class="btn ghost">ยกเลิก</button>
+    </div>
+  </div>
+</div>
+
+<!-- เมนู -->
+<div id="mdMenu" class="modal hidden">
+  <div class="mbox">
+    <h3>เมนู</h3>
+    <div class="menu-grid">
+      <button id="mnRules" class="btn ghost big">📖 กติกา</button>
+      <button id="mnLog" class="btn ghost big">🕘 ประวัติการลง</button>
+      <button id="mnHome" class="btn ghost big">🏠 กลับหน้าแรก</button>
+    </div>
+    <div id="mnQWrap">
+      <label class="fld">คุณภาพภาพ 3 มิติ
+        <select id="mnQuality">
+          <option value="auto">อัตโนมัติ (แนะนำ)</option>
+          <option value="high">สูง: สวยที่สุด</option>
+          <option value="medium">กลาง</option>
+          <option value="low">ประหยัด: ลื่นที่สุด ไม่มีเงา</option>
+        </select>
+      </label>
+      <p id="mnQHint" class="hint left"></p>
+    </div>
+    <p id="mnHint" class="hint">กลับหน้าแรกแล้วกลับมาเล่นต่อได้ด้วยรหัสห้องเดิม</p>
+    <button id="mnClose" class="btn link">ปิด</button>
+  </div>
+</div>
+
+<!-- ประวัติ (มือถือ) -->
+<div id="mdLog" class="modal hidden">
+  <div class="mbox tall">
+    <h3>ประวัติการลง</h3>
+    <ol id="gLog2" class="glog"></ol>
+    <button id="lgClose" class="btn link">ปิด</button>
+  </div>
+</div>
+
+<!-- จบเกม -->
+<div id="mdEnd" class="modal hidden">
+  <div class="mbox">
+    <h3>🏆 จบเกม</h3>
+    <p id="enReason" class="hint"></p>
+    <ol id="enRank" class="rank"></ol>
+    <button id="enHome" class="btn primary big">กลับหน้าแรก</button>
+    <button id="enBoard" class="btn link">ดูกระดาน</button>
+  </div>
+</div>
+
+<!-- กติกา -->
+<div id="mdRules" class="modal hidden">
+  <div class="mbox tall rules">
+    <h3>กติกา A-MATH (มาตรฐานการแข่งขัน)</h3>
+    <ol>
+      <li>ผู้เล่นมีเบี้ยในแป้นคนละ 8 ตัว ผลัดกันลงเบี้ยเป็นแถวเดียว (แนวนอนหรือแนวตั้ง) ให้เกิดสมการที่ถูกต้อง</li>
+      <li>ตาแรกต้องวางทับช่องดาวกลางกระดาน ตาต่อไปต้องต่อกับเบี้ยที่อยู่บนกระดานแล้ว</li>
+      <li>ทุกแถวที่เกิดขึ้นใหม่ต้องเป็นสมการที่ถูกต้อง ระบบจะตรวจให้ก่อน ถ้าผิดจะลงไม่ได้</li>
+      <li>ต่อเลข 0–9 เป็นเลข 2–3 หลักได้ ห้ามมี 0 นำหน้า เบี้ยเลข 10–20 ต่อกับเลขอื่นไม่ได้</li>
+      <li>คูณหารก่อนบวกลบ ใช้ = หลายตัวได้ ผลหารเป็นเศษส่วนได้ ห้ามหารด้วย 0</li>
+      <li>ใส่ − หน้าตัวเลขเพื่อทำเป็นจำนวนลบได้ (ห้ามใส่หน้า 0) ห้ามใส่ + นำหน้าตัวเลข ห้ามวางเครื่องหมายติดกัน</li>
+      <li>เบี้ย +/− และ ×/÷ เลือกได้ว่าจะใช้ตัวไหน เบี้ยว่างใช้แทนเลข 0–20 หรือเครื่องหมายใดก็ได้ (ได้ 0 คะแนน)</li>
+      <li>คะแนน = ผลรวมคะแนนเบี้ยในสมการ ช่องพิเศษนับเฉพาะเบี้ยที่เพิ่งวาง: ส้ม ×2 และฟ้า ×3 เฉพาะเบี้ย เหลือง ×2 และแดง ×3 ทั้งสมการ</li>
+      <li>ลงเบี้ยครบ 8 ตัวในตาเดียว (บิงโก) ได้เพิ่ม 40 คะแนน</li>
+      <li>เปลี่ยนเบี้ยได้ 1–8 ตัว แต่เสีย 1 ตา และเปลี่ยนไม่ได้เมื่อในถุงเหลือไม่ถึง 5 ตัว</li>
+      <li>เกมจบเมื่อถุงว่างแล้วมีคนลงเบี้ยหมดมือ คนนั้นได้เพิ่ม 2 เท่าของคะแนนเบี้ยที่เหลือในมือทุกคนรวมกัน</li>
+      <li>หรือเมื่อทุกคนไม่ได้ลงเบี้ยติดกัน 3 รอบ แต่ละคนถูกหักคะแนนเท่ากับเบี้ยที่เหลือในมือ</li>
+      <li>หมดเวลาต่อตา ถือว่าผ่าน</li>
+    </ol>
+    <table class="tset" id="rulesTiles"></table>
+    <button id="rlClose" class="btn primary">ปิด</button>
+  </div>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script src="firebase-config.js"></script>
+<script src="amath-rules.js"></script>
+<script src="amath-bot.js"></script>
+<script src="amath-app.js"></script>
+</body>
+</html>
