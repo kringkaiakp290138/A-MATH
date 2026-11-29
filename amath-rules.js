@@ -226,7 +226,7 @@
     order.forEach(function (u) { racks[u] = bag.splice(bag.length - RACK, RACK); scores[u] = 0; });
     return {
       order: order, turn: 0, moveNo: 0, board: {}, bag: bag, racks: racks, scores: scores,
-      idle: 0, turnStart: now || 0, draws: draws, last: null, log: [], over: null
+      idle: 0, turnStart: now || 0, draws: draws, last: null, log: [], over: null, gone: {}, used: {}
     };
   }
 
@@ -234,27 +234,50 @@
     gm.order = arr(gm.order); gm.bag = arr(gm.bag); gm.board = gm.board || {}; gm.log = arr(gm.log);
     gm.racks = gm.racks || {}; gm.order.forEach(function (u) { gm.racks[u] = arr(gm.racks[u]); });
     gm.scores = gm.scores || {}; gm.idle = gm.idle || 0; gm.moveNo = gm.moveNo || 0; gm.turn = gm.turn || 0;
+    gm.gone = gm.gone || {}; gm.used = gm.used || {};
     return gm;
   }
+  /* นาฬิกาเวลารวม: บวกเวลาที่ผู้เล่นตานี้ใช้ไป (มิลลิวินาที) */
+  function chargeTime(gm, now) {
+    var u = gm.order[gm.turn];
+    if (u && now && gm.turnStart) { gm.used = gm.used || {}; gm.used[u] = (gm.used[u] || 0) + Math.max(0, now - gm.turnStart); }
+  }
+  /* โหมดเวลารวม: คะแนนที่ถูกหักเพราะใช้เวลาเกิน (นาทีละ 10 เศษวินาทีปัดเป็น 1 นาที) */
+  function timePenalty(gm, u) {
+    var t = gm.time;
+    if (!t || t.mode !== 'total' || t.over !== 'penalty') return 0;
+    var o = ((gm.used || {})[u] || 0) - (t.ms || 0);
+    return o > 0 ? 10 * Math.ceil(o / 60000) : 0;
+  }
+  /* ผู้เล่นที่ยังอยู่ในเกม (ไม่นับคนที่ออกจากเกมเกินเวลาจนแพ้) */
+  function active(gm) { var g = gm.gone || {}; return gm.order.filter(function (u) { return !g[u]; }); }
   function pushLog(gm, e) { gm.log.push(e); if (gm.log.length > 40) gm.log = gm.log.slice(-40); gm.last = e; }
-  function nextTurn(gm, now) { gm.turn = (gm.turn + 1) % gm.order.length; gm.moveNo++; gm.turnStart = now || 0; }
+  function nextTurn(gm, now) {
+    var g = gm.gone || {}, n = gm.order.length;
+    for (var k = 1; k <= n; k++) { var t = (gm.turn + k) % n; if (!g[gm.order[t]]) { gm.turn = t; break; } }
+    gm.moveNo++; gm.turnStart = now || 0;
+  }
 
   function finish(gm, reason, outUid) {
     var adj = {};
     gm.order.forEach(function (u) { adj[u] = 0; });
+    var act = active(gm);
     if (reason === 'out') {
       var sum = 0;
-      gm.order.forEach(function (u) { if (u !== outUid) sum += rackPts(gm.racks[u]); });
+      act.forEach(function (u) { if (u !== outUid) sum += rackPts(gm.racks[u]); });
       adj[outUid] = 2 * sum;
-    } else {
-      gm.order.forEach(function (u) { adj[u] = -rackPts(gm.racks[u]); });
+    } else if (reason === 'idle') {
+      act.forEach(function (u) { adj[u] = -rackPts(gm.racks[u]); });
     }
+    var pen = {};
+    act.forEach(function (u) { var p = timePenalty(gm, u); if (p) { pen[u] = p; adj[u] -= p; } });
     gm.order.forEach(function (u) { gm.scores[u] = (gm.scores[u] || 0) + adj[u]; });
     gm.over = { reason: reason, by: outUid || '', adj: adj };
+    if (Object.keys(pen).length) gm.over.pen = pen;
   }
   function afterIdle(gm, now) {
     gm.idle++;
-    if (gm.idle >= 3 * gm.order.length) { finish(gm, 'idle'); return; }
+    if (gm.idle >= 3 * active(gm).length) { finish(gm, 'idle'); return; }
     nextTurn(gm, now);
   }
 
@@ -279,6 +302,7 @@
     gm.racks[uid] = gm.racks[uid].concat(gm.bag.splice(gm.bag.length - draw, draw));
     gm.scores[uid] = (gm.scores[uid] || 0) + v.score;
     gm.idle = 0;
+    chargeTime(gm, now);
     pushLog(gm, { uid: uid, type: 'play', text: v.eqs.map(function (e) { return e.text; }).join('  |  '), score: v.score, bingo: v.bingo, cells: pl.map(function (q) { return q.r + '_' + q.c; }), ts: now || 0 });
     if (!gm.bag.length && !gm.racks[uid].length) finish(gm, 'out', uid);
     else nextTurn(gm, now);
@@ -288,6 +312,7 @@
     norm(gm);
     if (gm.over) return { err: 'เกมจบแล้ว' };
     if (gm.order[gm.turn] !== uid) return { err: 'ยังไม่ถึงตาของคุณ' };
+    chargeTime(gm, now);
     pushLog(gm, { uid: uid, type: type || 'pass', ts: now || 0 });
     afterIdle(gm, now);
     return { ok: true };
@@ -307,8 +332,24 @@
     var fresh = gm.bag.splice(gm.bag.length - n, n);
     gm.bag = shuffle(gm.bag.concat(out));
     gm.racks[uid] = keep.concat(fresh);
+    chargeTime(gm, now);
     pushLog(gm, { uid: uid, type: 'exchange', count: n, ts: now || 0 });
     afterIdle(gm, now);
+    return { ok: true };
+  }
+
+  /* ผู้เล่นออกจากเกมเกินเวลา → แพ้และถูกตัดออก คนที่เหลือเล่นต่อ
+     isHuman(uid) บอกว่าเป็นคน (ไม่ใช่บอท) ถ้าเหลือผู้เล่นคนเดียว หรือไม่เหลือคนจริงเลย เกมจบ */
+  function applyForfeit(gm, uid, now, isHuman) {
+    norm(gm);
+    if (gm.over) return { err: 'เกมจบแล้ว' };
+    if (gm.order.indexOf(uid) < 0 || gm.gone[uid]) return { err: 'ผู้เล่นนี้ออกจากเกมแล้ว' };
+    gm.gone[uid] = now || 1;
+    pushLog(gm, { uid: uid, type: 'forfeit', ts: now || 0 });
+    var act = active(gm), humans = act.filter(function (u) { return !isHuman || isHuman(u); });
+    if (act.length <= 1 || !humans.length) { gm.moveNo++; finish(gm, 'forfeit', uid); return { ok: true, ended: true }; }
+    if (gm.order[gm.turn] === uid) { chargeTime(gm, now); nextTurn(gm, now); }
+    else gm.moveNo++;
     return { ok: true };
   }
 
@@ -316,7 +357,7 @@
     N: N, RACK: RACK, BINGO: BINGO, TILESET: TILESET, PTS: PTS, LAYOUT: LAYOUT,
     premium: premium, facesFor: facesFor, needsChoice: needsChoice, show: show, label: label, isNum: isNum,
     checkEquation: checkEquation, eqText: eqText, validateMove: validateMove,
-    newGame: newGame, norm: norm, applyPlay: applyPlay, applyPass: applyPass, applyExchange: applyExchange,
+    newGame: newGame, norm: norm, applyPlay: applyPlay, applyPass: applyPass, applyExchange: applyExchange, applyForfeit: applyForfeit, active: active, timePenalty: timePenalty,
     rackPts: rackPts, arr: arr, rank: rank, MIN_BAG_EXCHANGE: MIN_BAG_EXCHANGE
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = API; else g.AMATH = API;

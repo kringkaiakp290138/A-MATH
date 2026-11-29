@@ -34,13 +34,16 @@
       </div>
 
       <div class="tiles">
-        <button id="btnCreate" class="action-card primary stagger" style="--i:2">
+        <button id="btnCreate" class="action-card primary stagger hidden" style="--i:2">
           <span class="ic">＋</span><b>สร้างห้องใหม่</b><small>ได้รหัส 4 หลัก ให้เพื่อนเข้าร่วม</small>
         </button>
         <button id="btnBot" class="action-card bot stagger" style="--i:3">
           <span class="ic">🤖</span><b>เล่นกับบอท</b><small>ฝึกคนเดียว เลือกระดับได้ 3 ระดับ</small>
         </button>
-        <div class="action-card join stagger" style="--i:4">
+        <button id="btnOrg" class="action-card org stagger hidden" style="--i:4">
+          <span class="ic">🎖</span><b>ห้องผู้คุมเกม</b><small>สร้างห้องให้ผู้เล่นมาแข่ง ตัวเองคุมเกมและรับชม ไม่ลงเล่น</small>
+        </button>
+        <div class="action-card join stagger" style="--i:5">
           <span class="ic">#</span><b>เข้าห้องด้วยรหัส</b>
           <input id="inCode" class="codein" inputmode="numeric" maxlength="4" placeholder="• • • •" autocomplete="off">
           <div class="row">
@@ -58,7 +61,9 @@
       </div>
 
       <div class="foot">
+        <p id="noCreate" class="hint hidden">เข้าห้องแข่งด้วยรหัสที่ได้รับจากครู · ระหว่างรอ ฝึกกับบอทได้เลย</p>
         <button id="btnRulesHome" class="btn link">📖 อ่านกติกา</button>
+        <a id="lnkAdmin" class="btn link" href="admin.html">🔐 สำหรับครู (ผู้ดูแล)</a>
         <p id="homeMsg" class="msg"></p>
       </div>
     </div>
@@ -74,6 +79,7 @@
           <button id="btnCopy" class="btn ghost small">⧉ คัดลอกรหัส</button>
           <span id="lbWatch" class="pill">👁 ผู้ชม 0</span>
         </div>
+        <p id="lbOrg" class="orgline hidden"></p>
         <p class="hint">ให้เพื่อนกรอกรหัสนี้ที่หน้าแรก · เล่นได้ 2–4 คน · คนอื่นกด 👁 เข้าชม ได้</p>
       </div>
 
@@ -92,14 +98,33 @@
 
       <div class="card stagger" style="--i:2">
         <div class="cardh">ตั้งค่าเกม</div>
-        <label class="fld" id="lbTimeWrap">เวลาต่อตา
-          <select id="lbTime">
-            <option value="60">1 นาที</option>
-            <option value="120">2 นาที</option>
-            <option value="180">3 นาที</option>
-            <option value="300">5 นาที</option>
-          </select>
-        </label>
+        <div id="lbTimeWrap">
+          <label class="fld">รูปแบบการจับเวลา
+            <select id="lbTimeMode">
+              <option value="turn">จำกัดเวลาต่อตา</option>
+              <option value="total">เวลารวมทั้งเกมต่อคน</option>
+            </select>
+          </label>
+          <label class="fld" id="lbTurnWrap">เวลาต่อตา
+            <select id="lbTime">
+              <option value="60">1 นาที</option>
+              <option value="120">2 นาที</option>
+              <option value="180">3 นาที</option>
+              <option value="300">5 นาที</option>
+            </select>
+          </label>
+          <div id="lbTotalWrap" class="row2 hidden">
+            <label class="fld">เวลารวมต่อคน (นาที)
+              <input id="lbTotal" type="number" inputmode="numeric" min="1" max="120" step="1" value="22">
+            </label>
+            <label class="fld">เมื่อเวลาหมด
+              <select id="lbOver">
+                <option value="penalty">เล่นต่อได้ หักนาทีละ 10 คะแนน</option>
+                <option value="skip">ข้ามตาอัตโนมัติ</option>
+              </select>
+            </label>
+          </div>
+        </div>
         <p id="lbTimeView" class="hint"></p>
         <label id="lbAssistWrap" class="switch"><input type="checkbox" id="lbAssist" checked><span class="sl"></span><span>ช่วยตรวจสมการขณะวาง (บอกถูก/ผิด และคะแนนที่จะได้)</span></label>
         <p id="lbAssistView" class="hint"></p>
@@ -123,6 +148,7 @@
       <span id="gWatch" class="pill sm hidden">👁 0</span>
       <span class="pill sm">🎒 <b id="gBag">0</b></span>
       <div id="gTimer" class="gtimer">--:--</div>
+      <button id="btnChatBar" class="icon chatbar hidden" title="แชท">💬<span id="chatBadge2" class="chat-badge hidden">0</span></button>
       <button id="btnSound" class="icon" title="เปิด/ปิดเสียง">🔊</button>
     </header>
     <div class="glayout">
@@ -163,6 +189,14 @@
           <div class="wp-ic">👁</div>
           <div><b>โหมดผู้ชม</b><small>ไม่แสดงเบี้ยในมือของผู้เล่น เพื่อป้องกันการบอกเบี้ยให้อีกฝ่าย</small></div>
         </div>
+        <div id="orgPanel" class="org-panel hidden">
+          <div class="op-head">
+            <div class="wp-ic">🎖</div>
+            <div class="grow"><b>โหมดผู้คุมเกม</b><small>ผู้ชมคนอื่นไม่เห็นเบี้ยในมือผู้เล่น · ปิดการแสดงเบี้ยก่อนฉายจอหรือแชร์หน้าจอ</small></div>
+            <label class="switch"><input type="checkbox" id="opShow"><span class="sl"></span><span>แสดงเบี้ยผู้เล่น</span></label>
+          </div>
+          <div id="opRacks" class="op-racks hidden"></div>
+        </div>
       </div>
       <aside class="gside">
         <div class="card live-card">
@@ -176,6 +210,27 @@
       </aside>
     </div>
   </section>
+</div>
+
+<!-- แชทในห้อง -->
+<button id="chatBtn" class="chat-fab hidden" title="แชท">💬<span id="chatBadge" class="chat-badge hidden">0</span></button>
+<div id="chat" class="chat hidden">
+  <div class="chat-h">
+    <b>💬 แชทในห้อง</b>
+    <span class="spacer"></span>
+    <button id="chatOff" class="icon sm hidden" title="เปิด/ปิดแชท">🔇</button>
+    <button id="chatPin" class="icon sm" title="ปักหมุด">📌</button>
+    <button id="chatClose" class="icon sm" title="ซ่อน">✕</button>
+  </div>
+  <ol id="chatList" class="chat-list"></ol>
+  <p id="chatNote" class="chat-note hidden">ผู้คุมเกมปิดแชทอยู่</p>
+  <div class="chat-quick" id="chatQuick"></div>
+  <div class="chat-emoji hidden" id="chatEmoji"></div>
+  <form id="chatForm" class="chat-in" autocomplete="off">
+    <button type="button" id="chatEmo" class="icon sm" title="อีโมจิ">😊</button>
+    <input id="chatText" maxlength="200" placeholder="พิมพ์ข้อความ…">
+    <button id="chatSend" class="btn primary small" type="submit">ส่ง</button>
+  </form>
 </div>
 
 <!-- หน้าต่างเลือกค่าเบี้ย -->
@@ -206,7 +261,13 @@
       </select>
     </label>
     <p id="bsHint" class="hint left"></p>
-    <label class="fld">เวลาต่อตา
+    <label class="fld">รูปแบบการจับเวลา
+      <select id="bsTimeMode">
+        <option value="turn">จำกัดเวลาต่อตา</option>
+        <option value="total">เวลารวมทั้งเกมต่อคน</option>
+      </select>
+    </label>
+    <label class="fld" id="bsTurnWrap">เวลาต่อตา
       <select id="bsTime">
         <option value="60">1 นาที</option>
         <option value="120">2 นาที</option>
@@ -214,6 +275,17 @@
         <option value="300">5 นาที</option>
       </select>
     </label>
+    <div id="bsTotalWrap" class="row2 hidden">
+      <label class="fld">เวลารวมต่อคน (นาที)
+        <input id="bsTotal" type="number" inputmode="numeric" min="1" max="120" step="1" value="22">
+      </label>
+      <label class="fld">เมื่อเวลาหมด
+        <select id="bsOver">
+          <option value="penalty">เล่นต่อได้ หักนาทีละ 10 คะแนน</option>
+          <option value="skip">ข้ามตาอัตโนมัติ</option>
+        </select>
+      </label>
+    </div>
     <label class="switch"><input type="checkbox" id="bsAssist" checked><span class="sl"></span><span>ช่วยตรวจสมการขณะวาง (บอกถูก/ผิด และคะแนนที่จะได้)</span></label>
     <p id="bsMsg" class="msg"></p>
     <button id="bsStart" class="btn primary big">เริ่มเล่น</button>
