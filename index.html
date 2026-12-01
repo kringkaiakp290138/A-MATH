@@ -7,7 +7,7 @@
 <title>A-MATH ออนไลน์</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Mitr:wght@400;500;600&family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&family=Mitr:wght@500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="amath.css">
 </head>
 <body>
@@ -28,9 +28,22 @@
 
       <div class="card profile stagger" style="--i:1">
         <div id="meAvatar" class="avatar big">?</div>
-        <label class="fld grow">ชื่อของฉัน
-          <input id="inName" maxlength="16" placeholder="พิมพ์ชื่อเล่น" autocomplete="off">
-        </label>
+        <div class="grow me-main">
+          <label id="meNameFld" class="fld">ชื่อของฉัน
+            <input id="inName" maxlength="16" placeholder="พิมพ์ชื่อเล่น" autocomplete="off">
+          </label>
+          <div id="meCard" class="me-card hidden">
+            <div class="me-top"><b id="meName"></b><span id="meLv" class="lvb">Lv 1</span><span id="meRole" class="chip hidden"></span></div>
+            <div class="xpbar"><i id="meXpBar"></i></div>
+            <small id="meXp" class="me-xp">0 / 50 XP</small>
+          </div>
+        </div>
+        <div class="me-acts">
+          <button id="btnSignup" class="btn primary small">สมัครสมาชิก</button>
+          <button id="btnLogin" class="btn ghost small">เข้าสู่ระบบ</button>
+          <button id="btnProfile" class="btn ghost small hidden">✏️ แก้ไขโปรไฟล์</button>
+          <button id="btnLogout" class="btn ghost small hidden">ออกจากระบบ</button>
+        </div>
       </div>
 
       <div class="tiles">
@@ -62,6 +75,7 @@
 
       <div class="foot">
         <p id="noCreate" class="hint hidden">เข้าห้องแข่งด้วยรหัสที่ได้รับจากครู · ระหว่างรอ ฝึกกับบอทได้เลย</p>
+        <button id="btnRank" class="btn link">🏆 อันดับผู้เล่น</button>
         <button id="btnRulesHome" class="btn link">📖 อ่านกติกา</button>
         <a id="lnkAdmin" class="btn link" href="admin.html">🔐 สำหรับครู (ผู้ดูแล)</a>
         <p id="homeMsg" class="msg"></p>
@@ -305,6 +319,120 @@
   </div>
 </div>
 
+<!-- สมาชิก: เข้าสู่ระบบ / สมัครสมาชิก / ลืมรหัสผ่าน -->
+<div id="mdAuth" class="modal hidden">
+  <div class="mbox">
+    <div id="auTabs" class="seg">
+      <button data-t="login" class="on">เข้าสู่ระบบ</button><button data-t="signup">สมัครสมาชิก</button><button data-t="recover">ลืมรหัสผ่าน</button>
+    </div>
+    <div id="auLogin" class="au-pane">
+      <label class="fld">ชื่อผู้ใช้<input id="liName" maxlength="16" autocomplete="username"></label>
+      <label class="fld">รหัสผ่าน<input id="liPass" type="password" autocomplete="current-password"></label>
+      <button id="liGo" class="btn primary big">เข้าสู่ระบบ</button>
+    </div>
+    <div id="auSignup" class="au-pane hidden">
+      <label class="fld">ชื่อผู้ใช้ (2–16 ตัวอักษร ใช้แสดงในเกมและใช้เข้าสู่ระบบ)<input id="suName" maxlength="16" autocomplete="username"></label>
+      <label class="fld">รหัสผ่าน (อย่างน้อย 6 ตัวอักษร)<input id="suPass" type="password" autocomplete="new-password"></label>
+      <label class="fld">ยืนยันรหัสผ่าน<input id="suPass2" type="password" autocomplete="new-password"></label>
+      <label class="fld">ตำแหน่ง
+        <select id="suRole"><option value="student">นักเรียน/นักศึกษา</option><option value="teacher">ครู</option><option value="general">บุคคลทั่วไป</option></select>
+      </label>
+      <button id="suGo" class="btn primary big">สมัครสมาชิก</button>
+      <p class="hint left">ไม่ต้องใช้อีเมล · หลังสมัครจะได้รหัสกู้คืนไว้ตั้งรหัสผ่านใหม่เมื่อลืม</p>
+    </div>
+    <div id="auRecover" class="au-pane hidden">
+      <label class="fld">ชื่อผู้ใช้<input id="rcName" maxlength="16" autocomplete="username"></label>
+      <label class="fld">รหัสกู้คืน (ได้ตอนสมัครสมาชิก)<input id="rcCode" maxlength="9" placeholder="XXXX-XXXX" autocomplete="off"></label>
+      <label class="fld">รหัสผ่านใหม่ (อย่างน้อย 6 ตัวอักษร)<input id="rcPass" type="password" autocomplete="new-password"></label>
+      <label class="fld">ยืนยันรหัสผ่านใหม่<input id="rcPass2" type="password" autocomplete="new-password"></label>
+      <button id="rcGo" class="btn primary big">ตั้งรหัสผ่านใหม่</button>
+    </div>
+    <p id="auMsg" class="msg"></p>
+    <button id="auClose" class="btn link">ปิด</button>
+  </div>
+</div>
+
+<!-- รหัสกู้คืน (แสดงครั้งเดียวหลังสมัคร) -->
+<div id="mdCode" class="modal hidden">
+  <div class="mbox">
+    <h3>🔑 รหัสกู้คืนของคุณ</h3>
+    <p class="hint">จดหรือถ่ายรูปเก็บไว้ ใช้ตั้งรหัสผ่านใหม่เมื่อลืมรหัสผ่าน<br>ระบบแสดงรหัสนี้ครั้งเดียวเท่านั้น</p>
+    <div id="cdCode" class="rcode">XXXX-XXXX</div>
+    <div class="row center">
+      <button id="cdCopy" class="btn ghost">⧉ คัดลอก</button>
+      <button id="cdOk" class="btn primary">จดไว้แล้ว</button>
+    </div>
+  </div>
+</div>
+
+<!-- แก้ไขโปรไฟล์ -->
+<div id="mdProfile" class="modal hidden">
+  <div class="mbox tall">
+    <h3>✏️ แก้ไขโปรไฟล์</h3>
+    <div class="pf-av">
+      <div id="pfAvatar" class="avatar xl"></div>
+      <div class="pf-avact">
+        <button id="pfUpload" class="btn ghost small">📷 อัปโหลดรูป</button>
+        <input id="pfFile" type="file" accept="image/*" class="hidden">
+        <small class="hint left">หรือเลือกรูปด้านล่าง</small>
+      </div>
+    </div>
+    <div id="pfPresets" class="pf-presets"></div>
+    <label class="fld">ชื่อผู้ใช้<input id="pfName" maxlength="16" autocomplete="off"></label>
+    <div class="fld">Level
+      <div class="pf-lv"><span id="pfLv" class="lvb">Lv 1</span><div class="xpbar"><i id="pfXpBar"></i></div><small id="pfXp" class="me-xp"></small></div>
+      <small class="hint left">Level ขึ้นเองจาก XP ที่ได้จากการเล่น แก้ไขเองไม่ได้</small>
+    </div>
+    <div class="row2">
+      <label class="fld">ตำแหน่ง
+        <select id="pfRole"><option value="student">นักเรียน/นักศึกษา</option><option value="teacher">ครู</option><option value="general">บุคคลทั่วไป</option></select>
+      </label>
+      <label class="fld">สถานภาพ
+        <select id="pfSt"><option value="na">ไม่ระบุ</option><option value="single">โสด</option><option value="married">แต่งงานแล้ว</option></select>
+      </label>
+    </div>
+    <label class="switch"><input type="checkbox" id="pfShowRole"><span class="sl"></span><span>แสดงตำแหน่งให้คนอื่นเห็น</span></label>
+    <label class="switch"><input type="checkbox" id="pfShowSt"><span class="sl"></span><span>แสดงสถานภาพให้คนอื่นเห็น</span></label>
+    <details class="pf-how"><summary>วิธีได้ XP</summary>
+      <p class="hint left">เล่นจบเกม +20 · ชนะ +30 · คะแนนทุก 10 แต้ม +1 (ไม่เกิน 50) · บิงโกครั้งละ +10 (ไม่เกิน 3 ครั้ง)<br>เกมกับบอทได้ครึ่งเดียว · ยอมแพ้ ออกเกิน 5 นาที หรือลงสมการไม่ถึง 2 ครั้ง ไม่ได้ XP</p>
+    </details>
+    <p id="pfMsg" class="msg"></p>
+    <div class="row center">
+      <button id="pfSave" class="btn primary">บันทึก</button>
+      <button id="pfCancel" class="btn ghost">ยกเลิก</button>
+    </div>
+  </div>
+</div>
+
+<!-- อันดับผู้เล่น -->
+<div id="mdRank" class="modal hidden">
+  <div class="mbox tall">
+    <h3>🏆 อันดับผู้เล่น</h3>
+    <div id="rkTabs" class="seg">
+      <button data-r="" class="on">ทั้งหมด</button><button data-r="teacher">ครู</button><button data-r="student">นักเรียน/นักศึกษา</button><button data-r="general">บุคคลทั่วไป</button>
+    </div>
+    <ol id="rkList" class="rk-list"></ol>
+    <p id="rkMe" class="hint"></p>
+    <button id="rkClose" class="btn link">ปิด</button>
+  </div>
+</div>
+
+<!-- โปรไฟล์ผู้เล่นคนอื่น -->
+<div id="mdUser" class="modal hidden">
+  <div class="mbox">
+    <div id="usAvatar" class="avatar xl"></div>
+    <h3 id="usName"></h3>
+    <div id="usTags" class="us-tags"></div>
+    <div class="pf-lv"><span id="usLv" class="lvb">Lv 1</span><div class="xpbar"><i id="usXpBar"></i></div><small id="usXp" class="me-xp"></small></div>
+    <div class="stats us-stats">
+      <div class="stat"><span class="n" id="usG">0</span><span class="l">เกมที่เล่น</span></div>
+      <div class="stat"><span class="n" id="usW">0</span><span class="l">ชนะ</span></div>
+      <div class="stat"><span class="n" id="usB">0</span><span class="l">คะแนนสูงสุด</span></div>
+    </div>
+    <button id="usClose" class="btn primary">ปิด</button>
+  </div>
+</div>
+
 <!-- เมนู -->
 <div id="mdMenu" class="modal hidden">
   <div class="mbox">
@@ -313,6 +441,7 @@
       <button id="mnRules" class="btn ghost big">📖 กติกา</button>
       <button id="mnLog" class="btn ghost big">🕘 ประวัติการลง</button>
       <button id="mnHome" class="btn ghost big">🏠 กลับหน้าแรก</button>
+      <button id="mnResign" class="btn big solid resign hidden">🏳 ขอยอมแพ้</button>
     </div>
     <div id="mnQWrap">
       <label class="fld">คุณภาพภาพ 3 มิติ
@@ -345,6 +474,7 @@
     <h3>🏆 จบเกม</h3>
     <p id="enReason" class="hint"></p>
     <ol id="enRank" class="rank"></ol>
+    <p id="enXp" class="en-xp hidden"></p>
     <button id="enHome" class="btn primary big">กลับหน้าแรก</button>
     <button id="enBoard" class="btn link">ดูกระดาน</button>
   </div>

@@ -338,22 +338,51 @@
     return { ok: true };
   }
 
-  /* ผู้เล่นออกจากเกมเกินเวลา → แพ้และถูกตัดออก คนที่เหลือเล่นต่อ
+  /* ผู้เล่นออกจากเกมเกินเวลา หรือกดยอมแพ้ (why = 'resign') → แพ้และถูกตัดออก คนที่เหลือเล่นต่อ
      isHuman(uid) บอกว่าเป็นคน (ไม่ใช่บอท) ถ้าเหลือผู้เล่นคนเดียว หรือไม่เหลือคนจริงเลย เกมจบ */
-  function applyForfeit(gm, uid, now, isHuman) {
+  function applyForfeit(gm, uid, now, isHuman, why) {
     norm(gm);
     if (gm.over) return { err: 'เกมจบแล้ว' };
     if (gm.order.indexOf(uid) < 0 || gm.gone[uid]) return { err: 'ผู้เล่นนี้ออกจากเกมแล้ว' };
+    var resign = why === 'resign';
     gm.gone[uid] = now || 1;
-    pushLog(gm, { uid: uid, type: 'forfeit', ts: now || 0 });
+    gm.goneWhy = gm.goneWhy || {}; gm.goneWhy[uid] = resign ? 'resign' : 'away';
+    pushLog(gm, { uid: uid, type: resign ? 'resign' : 'forfeit', ts: now || 0 });
     var act = active(gm), humans = act.filter(function (u) { return !isHuman || isHuman(u); });
-    if (act.length <= 1 || !humans.length) { gm.moveNo++; finish(gm, 'forfeit', uid); return { ok: true, ended: true }; }
+    if (act.length <= 1 || !humans.length) { gm.moveNo++; finish(gm, resign ? 'resign' : 'forfeit', uid); return { ok: true, ended: true }; }
     if (gm.order[gm.turn] === uid) { chargeTime(gm, now); nextTurn(gm, now); }
     else gm.moveNo++;
     return { ok: true };
   }
 
+  /* ---------- สมาชิก: XP และ Level 1–99 ----------
+     Level L ต้องมี XP สะสม 25 × L × (L − 1)  (Lv2 = 50, Lv10 = 2,250, Lv99 = 242,550) */
+  var LV_MAX = 99;
+  function xpNeed(L) { return 25 * L * (L - 1); }
+  function levelOf(xp) {
+    xp = Math.max(0, +xp || 0);
+    var L = Math.floor((1 + Math.sqrt(1 + xp / 6.25)) / 2);
+    while (L < LV_MAX && xpNeed(L + 1) <= xp) L++;
+    while (L > 1 && xpNeed(L) > xp) L--;
+    return Math.min(LV_MAX, Math.max(1, L));
+  }
+  /* XP ที่ได้จาก 1 เกม: เล่นจบ 20 + ชนะ 30 + คะแนน/10 (ไม่เกิน 50) + บิงโกละ 10 (ไม่เกิน 3 ครั้ง)
+     เกมกับบอทได้ครึ่งเดียว · ยอมแพ้/ออกเกิน 5 นาที หรือลงสมการไม่ถึง 2 ครั้ง ไม่ได้ XP */
+  function xpFor(gm, uid, bot) {
+    if (!gm || !gm.over || arr(gm.order).indexOf(uid) < 0) return 0;
+    if (gm.gone && gm.gone[uid]) return 0;
+    var log = arr(gm.log), score = (gm.scores || {})[uid] || 0;
+    var plays = log.filter(function (e) { return e && e.uid === uid && e.type === 'play'; });
+    if (plays.length < 2 && !(log.length >= 40 && score > 0)) return 0;
+    var g = gm.gone || {}, act = arr(gm.order).filter(function (u) { return !g[u]; });
+    var best = Math.max.apply(null, act.map(function (u) { return (gm.scores || {})[u] || 0; }));
+    var bingo = plays.filter(function (e) { return e.bingo; }).length;
+    var xp = 20 + (score >= best ? 30 : 0) + Math.min(50, Math.max(0, Math.floor(score / 10))) + 10 * Math.min(3, bingo);
+    return bot ? Math.round(xp / 2) : xp;
+  }
+
   var API = {
+    LV_MAX: LV_MAX, xpNeed: xpNeed, levelOf: levelOf, xpFor: xpFor,
     N: N, RACK: RACK, BINGO: BINGO, TILESET: TILESET, PTS: PTS, LAYOUT: LAYOUT,
     premium: premium, facesFor: facesFor, needsChoice: needsChoice, show: show, label: label, isNum: isNum,
     checkEquation: checkEquation, eqText: eqText, validateMove: validateMove,

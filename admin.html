@@ -6,7 +6,7 @@
 <title>A-MATH · หน้าผู้ดูแล</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Mitr:wght@400;500;600&family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&family=Mitr:wght@500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="amath.css">
 </head>
 <body class="admin-page">
@@ -41,45 +41,56 @@
   </section>
 
   <!-- แดชบอร์ด -->
-  <div id="admMain" class="adm-grid hidden">
-    <section class="card">
-      <div class="cardh">การสร้างห้อง</div>
-      <label class="switch"><input type="checkbox" id="cfAllow"><span class="sl"></span><span>อนุญาตให้นักเรียนสร้างห้องเอง</span></label>
-      <p id="cfText" class="hint left"></p>
+  <div id="admMain" class="adm-dash hidden">
+    <div class="adm-head">
+      <div><h2>ภาพรวม</h2><small>อัปเดตอัตโนมัติทุก 20 วินาที</small></div>
+      <span class="spacer"></span>
+      <button id="stRefresh" class="btn ghost small">↻ รีเฟรช</button>
+    </div>
+
+    <section class="adm-kpis">
+      <div class="kpi k-purple"><span class="ki">🏠</span><div class="kb"><span id="stRooms" class="n">0</span><span class="l">ห้องทั้งหมด</span></div></div>
+      <div class="kpi k-green"><span class="ki">🎮</span><div class="kb"><span id="stLive" class="n">0</span><span class="l">กำลังใช้งาน</span></div></div>
+      <div class="kpi k-orange"><span class="ki">🏁</span><div class="kb"><span id="stEnded" class="n">0</span><span class="l">จบแล้ว</span></div></div>
+      <div class="kpi k-cyan"><span class="ki">👥</span><div class="kb"><span id="stOnline" class="n">0 / 100</span><span class="l">คนในห้องตอนนี้ (โดยประมาณ)</span><div class="mbar"><i id="stOnlineBar"></i></div></div></div>
     </section>
 
-    <section class="card">
-      <div class="cardh">สร้างห้องผู้คุมเกม</div>
-      <label class="fld">ชื่อผู้คุมเกม (แสดงให้ผู้เล่นเห็น)<input id="mkName" maxlength="16" placeholder="เช่น ครูเกรียงไกร"></label>
-      <button id="mkGo" class="btn primary">＋ สร้างห้องใหม่</button>
-      <p id="mkMsg" class="msg"></p>
-      <div id="mkDone" class="adm-done hidden">
-        <div class="cap">รหัสห้อง</div><div id="mkCode" class="code sm">----</div>
-        <p class="hint">ให้ผู้เล่นกรอกรหัสนี้ที่หน้าเกม · หน้าคุมเกมเปิดในแท็บใหม่แล้ว</p>
-        <a id="mkOpen" class="btn ghost" target="_blank" rel="opener">เปิดหน้าคุมเกมอีกครั้ง</a>
-      </div>
-    </section>
+    <div class="adm-cols">
+      <aside class="adm-side">
+        <section class="card adm-create">
+          <div class="cardh"><span class="ci">🎖</span>สร้างห้องผู้คุมเกม</div>
+          <label class="fld">ชื่อผู้คุมเกม (แสดงให้ผู้เล่นเห็น)<input id="mkName" maxlength="16" placeholder="เช่น ครูเกรียงไกร"></label>
+          <button id="mkGo" class="btn primary">＋ สร้างห้องใหม่</button>
+          <p id="mkMsg" class="msg"></p>
+          <div id="mkDone" class="adm-done hidden">
+            <div class="cap">รหัสห้อง</div><div id="mkCode" class="code sm">----</div>
+            <p class="hint">ให้ผู้เล่นกรอกรหัสนี้ที่หน้าเกม · หน้าคุมเกมเปิดในแท็บใหม่แล้ว</p>
+            <a id="mkOpen" class="btn ghost" target="_blank" rel="opener">เปิดหน้าคุมเกมอีกครั้ง</a>
+          </div>
+        </section>
 
-    <section class="card">
-      <div class="cardh">ภาพรวม <button id="stRefresh" class="btn ghost small">↻ รีเฟรช</button></div>
-      <div class="adm-stats">
-        <div><span id="stRooms" class="n">0</span><span class="l">ห้องทั้งหมด</span></div>
-        <div><span id="stLive" class="n">0</span><span class="l">กำลังใช้งาน</span></div>
-        <div><span id="stEnded" class="n">0</span><span class="l">จบแล้ว</span></div>
-      </div>
-      <div class="meter"><div class="mh"><span>คนในห้องตอนนี้ (โดยประมาณ)</span><b id="stOnline">0 / 100</b></div><div class="mbar"><i id="stOnlineBar"></i></div></div>
-      <p class="hint left">Firebase แบบฟรีรับการเชื่อมต่อพร้อมกันได้ 100 (มือถือ 1 เครื่องหรือแท็บ 1 แท็บ = 1) บอทไม่นับ นักเรียนที่ฝึกกับบอทหรืออยู่หน้าแรกไม่นับ</p>
-      <div class="meter"><div class="mh"><span>พื้นที่ข้อมูลห้อง</span><b id="stSize">0 KB / 1 GB</b></div><div class="mbar"><i id="stSizeBar"></i></div></div>
-    </section>
+        <section class="card">
+          <div class="cardh"><span class="ci c2">⚙️</span>การสร้างห้อง</div>
+          <label class="switch"><input type="checkbox" id="cfAllow"><span class="sl"></span><span>อนุญาตให้นักเรียนสร้างห้องเอง</span></label>
+          <p id="cfText" class="hint left"></p>
+        </section>
 
-    <section class="card adm-wide">
-      <div class="cardh">ห้องทั้งหมด
-        <span class="spacer"></span>
-        <button id="clEnded" class="btn ghost small">🧹 ลบห้องที่จบแล้ว</button>
-        <button id="clOld" class="btn ghost small">🧹 ลบห้องเก่าเกิน 24 ชม.</button>
-      </div>
-      <div id="rmList" class="adm-list"></div>
-    </section>
+        <section class="card">
+          <div class="cardh"><span class="ci c3">📊</span>การใช้งาน Firebase</div>
+          <div class="meter"><div class="mh"><span>พื้นที่ข้อมูลห้อง</span><b id="stSize">0 KB / 1 GB</b></div><div class="mbar"><i id="stSizeBar"></i></div></div>
+          <p class="hint left">Firebase แบบฟรีรับการเชื่อมต่อพร้อมกันได้ 100 (มือถือ 1 เครื่องหรือแท็บ 1 แท็บ = 1) บอทไม่นับ นักเรียนที่ฝึกกับบอทหรืออยู่หน้าแรกไม่นับ</p>
+        </section>
+      </aside>
+
+      <section class="card adm-rooms">
+        <div class="cardh"><span class="ci">📋</span>ห้องทั้งหมด
+          <span class="spacer"></span>
+          <button id="clEnded" class="btn ghost small">🧹 ลบห้องที่จบแล้ว</button>
+          <button id="clOld" class="btn ghost small">🧹 ลบห้องเก่าเกิน 24 ชม.</button>
+        </div>
+        <div id="rmList" class="adm-list"></div>
+      </section>
+    </div>
   </div>
 </div>
 
