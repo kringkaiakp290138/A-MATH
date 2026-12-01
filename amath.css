@@ -1014,3 +1014,25 @@ a.btn.link:hover { text-decoration: underline; }
 /* รูปโปรไฟล์ + Level ของสมาชิกในห้องและระหว่างเกม */
 #lbPlayers .avatar.pav, .pchip .avatar.pav, .live .avatar.pav { box-shadow: 0 0 0 0.125rem #fff, 0 0 0 0.25rem var(--c, #c9bff0); }
 #lbPlayers .lvb, .pchip .nm .lvb, .live .lname .lvb { font-size: 0.625rem; padding: 0 0.375rem; margin-left: 0.25rem; vertical-align: 0.125rem; line-height: 1.5; }
+
+/* ---------- หน้าแรก: 10 อันดับแรก + ปุ่มท้ายหน้า ---------- */
+.top10 { grid-column: 1 / -1; }
+.top10 .cardh { margin-bottom: 0.75rem; color: var(--text); font-weight: 500; font-size: 1rem; }
+.t10-ic { width: 1.875rem; height: 1.875rem; border-radius: 0.625rem; display: inline-flex; align-items: center; justify-content: center; background: var(--gold-soft); font-size: 1rem; }
+.t10-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.375rem; grid-auto-flow: row; }
+@media (min-width: 760px) { .t10-list { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(5, auto); grid-auto-flow: column; } }
+.t10-list li { display: flex; align-items: center; gap: 0.625rem; padding: 0.4375rem 0.75rem; border-radius: 0.875rem; background: var(--surface2); border: 1px solid var(--line); cursor: pointer; transition: transform .15s var(--ease), box-shadow .15s; animation: rise .35s var(--ease) both; animation-delay: calc(var(--i, 0) * 30ms); min-width: 0; }
+.t10-list li:hover { transform: translateY(-1px); box-shadow: var(--shadow-sm); }
+.t10-list li:nth-child(1) { background: linear-gradient(135deg, var(--gold-soft), #fffaf0); border-color: #f3dc94; }
+.t10-list li.me { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary) inset; }
+.t10-list li.rk-empty { grid-column: 1 / -1; justify-content: center; color: var(--muted); cursor: default; background: none; border-style: dashed; }
+.t10-list .avatar { width: 2.125rem; height: 2.125rem; font-size: 1.125rem; flex: none; }
+@media (min-width: 760px) { .t10-list li.rk-empty { grid-row: 1 / -1; } }
+
+.foot { display: flex; flex-direction: column; align-items: center; gap: 0.625rem; }
+.foot-btns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.625rem; width: 100%; max-width: 40rem; }
+.foot-btns .btn { width: 100%; white-space: nowrap; }
+@media (max-width: 560px) { .foot-btns { grid-template-columns: minmax(0, 1fr); } }
+#btnRank { --s1: #fffcef; --s2: #ffedb8; --sb: #f0cf72; --st: #8a5a00; --glow: rgba(242, 183, 5, .22); }
+#btnRulesHome { --s1: #f7f9ff; --s2: #e0e8fb; --sb: #b6c6ee; --st: #2c4a8c; --glow: rgba(60, 100, 200, .16); }
+#lnkAdmin { --s1: #ffffff; --s2: #f0eef5; --sb: #d9d5e4; --st: #4a4560; --glow: rgba(60, 50, 90, .1); }

@@ -73,11 +73,21 @@
         <div class="stat"><span class="n" id="stBingo">0</span><span class="l">บิงโก</span></div>
       </div>
 
+      <div class="card top10 stagger" style="--i:6">
+        <div class="cardh"><span class="t10-ic">🏆</span>อันดับผู้เล่น · 10 อันดับแรก
+          <span class="spacer"></span>
+          <button id="t10More" class="btn ghost small">ดูเพิ่มเติม ›</button>
+        </div>
+        <ol id="t10List" class="t10-list"><li class="rk-empty">กำลังโหลด…</li></ol>
+      </div>
+
       <div class="foot">
         <p id="noCreate" class="hint hidden">เข้าห้องแข่งด้วยรหัสที่ได้รับจากครู · ระหว่างรอ ฝึกกับบอทได้เลย</p>
-        <button id="btnRank" class="btn link">🏆 อันดับผู้เล่น</button>
-        <button id="btnRulesHome" class="btn link">📖 อ่านกติกา</button>
-        <a id="lnkAdmin" class="btn link" href="admin.html">🔐 สำหรับครู (ผู้ดูแล)</a>
+        <div class="foot-btns">
+          <button id="btnRank" class="btn ghost">🏆 อันดับผู้เล่น</button>
+          <button id="btnRulesHome" class="btn ghost">📖 อ่านกติกา</button>
+          <a id="lnkAdmin" class="btn ghost" href="admin.html">🔐 สำหรับครู (ผู้ดูแล)</a>
+        </div>
         <p id="homeMsg" class="msg"></p>
       </div>
     </div>

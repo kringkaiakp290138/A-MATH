@@ -516,6 +516,7 @@
     ['mdEnd', 'mdMenu', 'mdLog', 'mdPick', 'mdConfirm', 'mdBot'].forEach(function (m) { modal(m, false); });
     show('scrHome');
     showStats();
+    loadTop10(T10.dirty); T10.dirty = false;
   }
 
   function onRoom(room) {
@@ -1788,7 +1789,7 @@
     var av = $('meAvatar');
     if (!on) {
       av.classList.remove('pav'); av.style.background = ''; av.textContent = initial(myName() || '?');
-      showStats(); return;
+      showStats(); if (T10.at) paintTop10(); return;
     }
     $('inName').value = ME.name;
     $('meName').textContent = ME.name;
@@ -1796,7 +1797,7 @@
     $('meRole').textContent = ROLES[ME.role] || ''; $('meRole').classList.toggle('hidden', !ROLES[ME.role]);
     paintAv(av, ME.av);
     if (ME.av === 'img') avImg(ME.pid, ME.avv, 'l').then(function (img) { if (ME && ME.av === 'img') paintAv(av, 'img', img); });
-    showStats();
+    showStats(); if (T10.at) paintTop10();
   }
   function accBoot() {
     var u = DB.authUser && DB.authUser();
@@ -1878,7 +1879,7 @@
   function accRun(btn, p, done) {
     if (S.accBusy) return; S.accBusy = true; btn.disabled = true; $('auMsg').textContent = 'กำลังดำเนินการ…'; $('auMsg').classList.add('wait');
     p().then(function (r) {
-      $('auMsg').textContent = ''; modal('mdAuth', false); paintMe(); done(r);
+      $('auMsg').textContent = ''; modal('mdAuth', false); paintMe(); done(r); loadTop10(true);
     }, function (e) { $('auMsg').textContent = (e && e.msg) || accErr(e); paintMe(); })
       .then(function () { S.accBusy = false; btn.disabled = false; $('auMsg').classList.remove('wait'); accIdle(); });
   }
@@ -1888,6 +1889,8 @@
     $('btnLogout').onclick = function () { confirmBox('ออกจากระบบ?', 'XP และโปรไฟล์ยังอยู่ เข้าสู่ระบบใหม่ได้ด้วยชื่อผู้ใช้และรหัสผ่าน', function () { logout(); }); };
     $('btnProfile').onclick = openProfile;
     $('btnRank').onclick = openRank;
+    $('t10More').onclick = openRank;
+    $('t10List').onclick = function (e) { var li = e.target.closest('[data-p]'); if (li) openUser(li.dataset.p); };
     $('auClose').onclick = function () { modal('mdAuth', false); };
     Array.prototype.forEach.call($('auTabs').children, function (b) { b.onclick = function () { authTab(b.dataset.t); }; });
     $('liGo').onclick = function () {
@@ -2010,7 +2013,7 @@
     }).then(function () { return DB.update(o); }).then(function () {
       if (PF.img) avCache[pid + ':' + m.avv + ':l'] = PF.img.l, avCache[pid + ':' + m.avv + ':s'] = PF.img.s;
       ME = m; ME.pid = pid; localStorage.setItem('amath_name', name); delete MEMC[pid];
-      modal('mdProfile', false); PF = null; paintMe(); toast('บันทึกโปรไฟล์แล้ว');
+      modal('mdProfile', false); PF = null; paintMe(); toast('บันทึกโปรไฟล์แล้ว'); loadTop10(true);
     }, function (e) { $('pfMsg').textContent = (e && e.msg) || accErr(e); })
       .then(function () { S.accBusy = false; $('pfSave').disabled = false; accIdle(); });
   }
@@ -2036,6 +2039,7 @@
     DB.update(o).then(function () {
       var mid = ME.pid; ME = m; ME.pid = mid; var after = A.levelOf(m.xp);
       if (MEMC[mid]) { MEMC[mid].lv = after; patchMem(mid); }
+      T10.dirty = true;
       el.innerHTML = xp ? '⭐ ได้ <b>+' + xp + ' XP</b>' + (after > before ? ' · 🎉 เลื่อนเป็น <b>Lv ' + after + '</b>' : ' · Lv ' + after) : 'เกมนี้ไม่ได้ XP (ยอมแพ้/ออกจากเกม หรือลงสมการไม่ถึง 2 ครั้ง)';
       el.classList.remove('hidden'); if (after > before) SFX.play('bingo');
       paintMe();
@@ -2048,24 +2052,43 @@
     DB.top('amath/ranks', 'xp', 200).then(function (a) { RK.list = a; renderRank(); }, function (e) { $('rkList').innerHTML = '<li class="rk-empty">โหลดอันดับไม่ได้: ' + esc(accErr(e)) + '</li>'; });
   }
   function renderRank() {
-    var a = RK.list.filter(function (x) { return !RK.role || x.r === RK.role; }).slice(0, 100), medal = ['🥇', '🥈', '🥉'];
+    var a = RK.list.filter(function (x) { return !RK.role || x.r === RK.role; }).slice(0, 100);
     var mine = ME ? a.map(function (x) { return x.id; }).indexOf(ME.pid) : -1;
-    $('rkList').innerHTML = a.length ? a.map(function (x, i) {
-      var L = A.levelOf(x.xp || 0);
-      return '<li data-p="' + esc(x.id) + '" class="' + (ME && x.id === ME.pid ? 'me' : '') + '" style="--i:' + Math.min(i, 12) + '">' +
-        '<span class="rk-no">' + (medal[i] || (i + 1)) + '</span><span class="avatar pav" data-av="' + esc(x.id) + '"></span>' +
-        '<span class="rk-nm"><b>' + esc(x.n) + (ME && x.id === ME.pid ? ' <small>(ฉัน)</small>' : '') + '</b><small>' + esc(ROLES[x.r] || '') + '</small></span>' +
-        '<span class="lvb ' + lvTier(L) + '">Lv ' + L + '</span><span class="rk-xp">' + (x.xp || 0).toLocaleString() + '<small> XP</small></span></li>';
-    }).join('') : '<li class="rk-empty">' + (RK.role ? 'ยังไม่มีผู้เล่นในกลุ่มนี้ (หรือผู้เล่นซ่อนตำแหน่งไว้)' : 'ยังไม่มีสมาชิก') + '</li>';
+    $('rkList').innerHTML = a.length ? a.map(function (x, i) { return rankRowHTML(x, i, ME && x.id === ME.pid); }).join('')
+      : '<li class="rk-empty">' + (RK.role ? 'ยังไม่มีผู้เล่นในกลุ่มนี้ (หรือผู้เล่นซ่อนตำแหน่งไว้)' : 'ยังไม่มีสมาชิก') + '</li>';
+    paintRankAvatars($('rkList'), a);
+    $('rkMe').textContent = !ME ? 'สมัครสมาชิกเพื่อสะสม XP และขึ้นตารางอันดับ' : mine >= 0 ? 'คุณอยู่อันดับที่ ' + (mine + 1) : (RK.role && RK.role !== ME.role) ? '' : 'คุณยังไม่ติด 100 อันดับแรก · เล่นต่อเพื่อสะสม XP';
+  }
+  /* การ์ด 10 อันดับแรกบนหน้าแรก (โหลดใหม่ได้ไม่บ่อยกว่า 1 นาที ยกเว้นสั่ง force) */
+  var T10 = { list: [], at: 0 };
+  function rankRowHTML(x, i, mine) {
+    var L = A.levelOf(x.xp || 0), medal = ['🥇', '🥈', '🥉'];
+    return '<li data-p="' + esc(x.id) + '" class="' + (mine ? 'me' : '') + '" style="--i:' + Math.min(i, 12) + '">' +
+      '<span class="rk-no">' + (medal[i] || (i + 1)) + '</span><span class="avatar pav" data-av="' + esc(x.id) + '"></span>' +
+      '<span class="rk-nm"><b>' + esc(x.n) + (mine ? ' <small>(ฉัน)</small>' : '') + '</b><small>' + esc(ROLES[x.r] || '') + '</small></span>' +
+      '<span class="lvb ' + lvTier(L) + '">Lv ' + L + '</span><span class="rk-xp">' + (x.xp || 0).toLocaleString() + '<small> XP</small></span></li>';
+  }
+  function paintRankAvatars(box, a) {
     a.forEach(function (x) {
-      var el = $('rkList').querySelector('[data-av="' + (window.CSS && CSS.escape ? CSS.escape(x.id) : x.id) + '"]'); if (!el) return;
+      var el = box.querySelector('[data-av="' + (window.CSS && CSS.escape ? CSS.escape(x.id) : x.id) + '"]'); if (!el) return;
       paintAv(el, x.av === 'img' ? 'p:0' : x.av);
       if (x.av === 'img') avImg(x.id, x.avv, 's').then(function (img) { if (img) paintAv(el, 'img', img); });
     });
-    $('rkMe').textContent = !ME ? 'สมัครสมาชิกเพื่อสะสม XP และขึ้นตารางอันดับ' : mine >= 0 ? 'คุณอยู่อันดับที่ ' + (mine + 1) : (RK.role && RK.role !== ME.role) ? '' : 'คุณยังไม่ติด 100 อันดับแรก · เล่นต่อเพื่อสะสม XP';
+  }
+  function loadTop10(force) {
+    if (!force && Date.now() - T10.at < 60000 && T10.at) { paintTop10(); return; }
+    T10.at = Date.now();
+    DB.top('amath/ranks', 'xp', 10).then(function (a) { T10.list = a; paintTop10(); accIdle(); },
+      function (e) { $('t10List').innerHTML = '<li class="rk-empty">โหลดอันดับไม่ได้: ' + esc(accErr(e)) + '</li>'; T10.at = 0; accIdle(); });
+  }
+  function paintTop10() {
+    var a = T10.list, box = $('t10List');
+    box.innerHTML = a.length ? a.map(function (x, i) { return rankRowHTML(x, i, ME && x.id === ME.pid); }).join('')
+      : '<li class="rk-empty">ยังไม่มีสมาชิก · สมัครสมาชิกแล้วเล่นเพื่อขึ้นอันดับ</li>';
+    paintRankAvatars(box, a);
   }
   function openUser(pid) {
-    var x = RK.list.filter(function (r) { return r.id === pid; })[0]; if (!x) return;
+    var x = RK.list.concat(T10.list).filter(function (r) { return r.id === pid; })[0]; if (!x) return;
     $('usName').textContent = x.n;
     paintLv($('usLv'), $('usXpBar'), $('usXp'), x.xp || 0);
     var tags = []; if (ROLES[x.r]) tags.push(ROLES[x.r]); if (STATUS[x.s]) tags.push(STATUS[x.s]);
@@ -2177,6 +2200,7 @@
       S.uid = uid; homeMsg('');
       return accBoot();
     }).then(function () {
+      if (!localStorage.getItem('amath_room') && !/[?&](org|watch)=/.test(location.search)) loadTop10(true);
       var qs = new URLSearchParams(location.search), qo = qs.get('org'), qw = qs.get('watch');
       loadAccess().then(function () { if (!S.code) DB.sleepSoon(function () { return !S.code; }); });
       /* ลิงก์จากหน้าผู้ดูแล: index.html?org=รหัส (คุมเกม) หรือ ?watch=รหัส (เข้าชม) — แต่ละแท็บจำห้องของตัวเอง */
