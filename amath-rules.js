@@ -9,6 +9,17 @@
     ['10', 2, 3], ['11', 1, 4], ['12', 2, 3], ['13', 1, 6], ['14', 1, 4], ['15', 1, 4], ['16', 1, 4], ['17', 1, 6], ['18', 1, 4], ['19', 1, 7], ['20', 1, 5],
     ['+', 4, 2], ['-', 4, 2], ['+/-', 5, 1], ['×', 4, 2], ['÷', 4, 2], ['×/÷', 4, 1], ['=', 11, 1], ['?', 4, 0]
   ];
+  /* รุ่นประถมศึกษา 70 ตัว: ไม่มีเลข 17 18 19 และไม่มีเบี้ย × ÷ แยก (มีแต่ ×/÷) เบี้ยว่างแทนได้เฉพาะ 0–16, 20 และเครื่องหมาย
+     (ตามกติกาการแข่งขันเอแม็ทรุ่นประถมศึกษา คะแนนของเบี้ยแต่ละชนิดเท่ากับรุ่นมัธยม) */
+  var TILESET_PRIMARY = [
+    ['0', 4, 1], ['1', 4, 1], ['2', 4, 1], ['3', 4, 1], ['4', 4, 2], ['5', 3, 2], ['6', 3, 2], ['7', 2, 2], ['8', 3, 2], ['9', 2, 2],
+    ['10', 1, 3], ['11', 1, 4], ['12', 1, 3], ['13', 1, 6], ['14', 1, 4], ['15', 1, 4], ['16', 1, 4], ['20', 1, 5],
+    ['+', 4, 2], ['-', 4, 2], ['+/-', 5, 1], ['×/÷', 4, 1], ['=', 8, 1], ['?', 4, 0]
+  ];
+  var TILESETS = { secondary: TILESET, primary: TILESET_PRIMARY };
+  var LEVELS = { primary: 'ประถมศึกษา', secondary: 'มัธยมศึกษา' };
+  function lv(level) { return level === 'primary' ? 'primary' : 'secondary'; }
+  function tilesetOf(level) { return TILESETS[lv(level)]; }
   var PTS = {};
   TILESET.forEach(function (t) { PTS[t[0]] = t[2]; });
 
@@ -36,10 +47,11 @@
 
   var OPS = ['+', '-', '×', '÷', '='];
   var BLANK_FACES = (function () { var a = []; for (var i = 0; i <= 20; i++) a.push(String(i)); return a.concat(OPS); })();
-  function facesFor(k) {
+  var BLANK_FACES_PRIMARY = BLANK_FACES.filter(function (f) { return f !== '17' && f !== '18' && f !== '19'; });
+  function facesFor(k, level) {
     if (k === '+/-') return ['+', '-'];
     if (k === '×/÷') return ['×', '÷'];
-    if (k === '?') return BLANK_FACES.slice();
+    if (k === '?') return (lv(level) === 'primary' ? BLANK_FACES_PRIMARY : BLANK_FACES).slice();
     return [k];
   }
   function needsChoice(k) { return k === '+/-' || k === '×/÷' || k === '?'; }
@@ -137,7 +149,7 @@
 
   /* ---------- ตรวจการลงเบี้ย ----------
      board: { "r_c": {k, f} }  placements: [{r, c, k, f}] */
-  function validateMove(board, placements) {
+  function validateMove(board, placements, level) {
     function fail(m) { return { ok: false, err: m }; }
     if (!placements || !placements.length) return fail('ยังไม่ได้วางเบี้ยบนกระดาน');
     var pm = {}, rows = {}, cols = {};
@@ -146,7 +158,7 @@
       if (p.r < 0 || p.r >= N || p.c < 0 || p.c >= N) return fail('วางนอกกระดาน');
       var key = p.r + '_' + p.c;
       if (board[key] || pm[key]) return fail('ช่องนี้มีเบี้ยอยู่แล้ว');
-      if (facesFor(p.k).indexOf(p.f) < 0) return fail('ยังไม่ได้เลือกค่าของเบี้ย ' + (p.k === '?' ? 'ว่าง' : label(p.k)));
+      if (facesFor(p.k, level).indexOf(p.f) < 0) return fail(p.k === '?' && p.f && lv(level) === 'primary' && /^1[789]$/.test(p.f) ? 'รุ่นประถมศึกษา เบี้ยว่างแทน 17 18 19 ไม่ได้' : 'ยังไม่ได้เลือกค่าของเบี้ย ' + (p.k === '?' ? 'ว่าง' : label(p.k)));
       pm[key] = { k: p.k, f: p.f, isNew: true };
       rows[p.r] = 1; cols[p.c] = 1;
     }
@@ -202,7 +214,7 @@
 
   /* ---------- สถานะเกม ---------- */
   function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
-  function fullBag() { var b = []; TILESET.forEach(function (t) { for (var i = 0; i < t[1]; i++) b.push(t[0]); }); return shuffle(b); }
+  function fullBag(level) { var b = []; tilesetOf(level).forEach(function (t) { for (var i = 0; i < t[1]; i++) b.push(t[0]); }); return shuffle(b); }
   function rank(k) { if (k === '?') return 100; if (isNum(k)) return +k; return -1; }
   function rackPts(rack) { return (rack || []).reduce(function (a, k) { return a + (PTS[k] || 0); }, 0); }
   function arr(x) { if (!x) return []; if (Array.isArray(x)) return x.filter(function (v) { return v !== undefined && v !== null; }); return Object.keys(x).sort(function (a, b) { return a - b; }).map(function (k) { return x[k]; }); }
@@ -219,14 +231,14 @@
     });
     return out;
   }
-  function newGame(uids, now) {
-    var bag = fullBag(), draws = {};
+  function newGame(uids, now, level) {
+    var bag = fullBag(level), draws = {};
     var order = resolveOrder(uids.slice(), bag, draws, 0);
     var racks = {}, scores = {};
     order.forEach(function (u) { racks[u] = bag.splice(bag.length - RACK, RACK); scores[u] = 0; });
     return {
       order: order, turn: 0, moveNo: 0, board: {}, bag: bag, racks: racks, scores: scores,
-      idle: 0, turnStart: now || 0, draws: draws, last: null, log: [], over: null, gone: {}, used: {}
+      idle: 0, turnStart: now || 0, draws: draws, last: null, log: [], over: null, gone: {}, used: {}, level: lv(level)
     };
   }
 
@@ -294,7 +306,7 @@
       seen[p.i] = 1;
       pl.push({ r: p.r, c: p.c, k: rack[p.i], f: p.f });
     }
-    var v = validateMove(gm.board, pl);
+    var v = validateMove(gm.board, pl, gm.level);
     if (!v.ok) return { err: v.err };
     pl.forEach(function (q) { gm.board[q.r + '_' + q.c] = { k: q.k, f: q.f }; });
     gm.racks[uid] = rack.filter(function (_, j) { return !seen[j]; });
@@ -383,7 +395,7 @@
 
   var API = {
     LV_MAX: LV_MAX, xpNeed: xpNeed, levelOf: levelOf, xpFor: xpFor,
-    N: N, RACK: RACK, BINGO: BINGO, TILESET: TILESET, PTS: PTS, LAYOUT: LAYOUT,
+    N: N, RACK: RACK, BINGO: BINGO, TILESET: TILESET, TILESETS: TILESETS, LEVELS: LEVELS, tilesetOf: tilesetOf, PTS: PTS, LAYOUT: LAYOUT,
     premium: premium, facesFor: facesFor, needsChoice: needsChoice, show: show, label: label, isNum: isNum,
     checkEquation: checkEquation, eqText: eqText, validateMove: validateMove,
     newGame: newGame, norm: norm, applyPlay: applyPlay, applyPass: applyPass, applyExchange: applyExchange, applyForfeit: applyForfeit, active: active, timePenalty: timePenalty,

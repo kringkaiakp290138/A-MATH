@@ -110,7 +110,7 @@
         if (++nodes % 400 === 0 && now() > deadline) { stop = true; return; }
         if (pos === sp.cells.length) {
           if (faces.indexOf('=') < 0 || !A.checkEquation(faces).ok) return;
-          var v = A.validateMove(board, pl.map(function (p) { return { r: p.r, c: p.c, k: rack[p.i], f: p.f }; }));
+          var v = A.validateMove(board, pl.map(function (p) { return { r: p.r, c: p.c, k: rack[p.i], f: p.f }; }), game.level);
           if (!v.ok) return;
           var key = pl.map(function (p) { return p.r + '_' + p.c + ':' + rack[p.i] + p.f; }).sort().join('|');
           if (seen[key]) return; seen[key] = 1;
@@ -124,7 +124,7 @@
           if (used[i] || tried[kinds[i]]) continue;
           var k = kinds[i]; tried[k] = 1;
           if (k === '?' && !L.blanks) continue;
-          var fs = A.facesFor(k), al = slots[pos];
+          var fs = A.facesFor(k, game.level), al = slots[pos];
           for (var j = 0; j < fs.length; j++) {
             var f = fs[j];
             if (al && !al[f]) continue;

@@ -226,6 +226,7 @@
       soft: function () { tone(440, 0, 0.12, 'sine', 0.12); },
       tick: function () { tone(1600, 0, 0.035, 'square', 0.05); },
       bingo: function () { [523, 659, 784, 1047, 784, 1047, 1319].forEach(function (f, i) { tone(f, i * 0.1, 0.3, 'square', 0.09); tone(f / 2, i * 0.1, 0.3, 'triangle', 0.12); }); for (var i = 0; i < 6; i++) knock(0.7 + i * 0.12, 0.3, 3000); },
+      lose: function () { [523, 466, 415, 349].forEach(function (f, i) { tone(f, i * 0.32, 0.55, 'triangle', 0.16, f * 0.94); }); tone(262, 1.3, 0.9, 'sine', 0.12, 220); },
       win: function () { [392, 523, 659, 784, 659, 784, 1047].forEach(function (f, i) { tone(f, i * 0.16, 0.45, 'triangle', 0.2); tone(f * 1.5, i * 0.16, 0.4, 'sine', 0.06); }); for (var i = 0; i < 10; i++) knock(1.2 + i * 0.15, 0.25, 2600 + Math.random() * 1500); }
     };
     return {
@@ -640,6 +641,9 @@
     $('lbWatch').textContent = '👁 ผู้ชม ' + Object.keys(room.watchers || {}).length;
     $('lbBotWrap').classList.toggle('hidden', !isHost || ids.length >= 4 || !!room.meta.chal);
     $('lbTimeWrap').classList.toggle('hidden', !isHost);
+    $('lbLevelWrap').classList.toggle('hidden', !isHost);
+    $('lbLevel').value = lvOf(room.meta.level);
+    $('lbLevelView').textContent = '📘 ระดับ A-MATH: ' + lvText(room.meta.level, true);
     $('lbAssistWrap').classList.toggle('hidden', !isHost);
     $('lbAssist').checked = room.meta.assist !== false;
     $('lbAssistView').textContent = isHost ? '' : (room.meta.assist !== false ? '✓ เปิดตัวช่วยตรวจสมการขณะวาง' : '✗ ปิดตัวช่วยตรวจสมการขณะวาง');
@@ -691,7 +695,7 @@
       if (cur.meta.status !== 'lobby') return { __err: 'เกมเริ่มไปแล้ว' };
       var ids = sortedPlayers(cur);
       if (ids.length < 2) return { __err: 'ต้องมีผู้เล่นอย่างน้อย 2 คน' };
-      var ng = A.newGame(ids, D().now()), tm = gameTime(cur.meta);
+      var ng = A.newGame(ids, D().now(), lvOf(cur.meta.level)), tm = gameTime(cur.meta);
       if (tm) ng.time = tm;
       splitInto(cur, ng);
       cur.meta.status = 'playing';
@@ -737,7 +741,7 @@
   function openSolo() {
     var name = myName();
     if (!name) { homeMsg('กรุณาพิมพ์ชื่อก่อน'); return; }
-    homeMsg(''); $('bsMsg').textContent = ''; modal('mdBot', true);
+    homeMsg(''); $('bsMsg').textContent = ''; $('bsGameLv').value = lvOf(localStorage.getItem('amath_glv')); modal('mdBot', true);
   }
   function startSolo() {
     var name = myName();
@@ -750,8 +754,9 @@
     var players = {}, ids = [S.uid];
     players[S.uid] = meEntry(name, now);
     for (var i = 1; i <= count; i++) { players['bot' + i] = { name: botName(i), joinedAt: now + i, bot: true, level: lv }; ids.push('bot' + i); }
-    var ng = A.newGame(ids, now), tm = gameTime(tmeta); if (tm) ng.time = tm;
-    var room = splitInto({ meta: { host: S.uid, status: 'playing', createdAt: now, timeLimit: tl, solo: true, assist: $('bsAssist').checked, timeMode: tmeta.timeMode, totalMin: tmeta.totalMin, overMode: tmeta.overMode }, players: players }, ng);
+    var glv = lvOf($('bsGameLv').value); localStorage.setItem('amath_glv', glv);
+    var ng = A.newGame(ids, now, glv), tm = gameTime(tmeta); if (tm) ng.time = tm;
+    var room = splitInto({ meta: { host: S.uid, status: 'playing', createdAt: now, timeLimit: tl, solo: true, level: glv, assist: $('bsAssist').checked, timeMode: tmeta.timeMode, totalMin: tmeta.totalMin, overMode: tmeta.overMode }, players: players }, ng);
     D().tx('amath/solo', function () { var o = {}; o[code] = room; return o; }).then(function () { modal('mdBot', false); enter(code); });
   }
 
@@ -1103,6 +1108,7 @@
     var wn = Object.keys(S.room.watchers || {}).length;
     $('gWatch').textContent = '👁 ' + wn; $('gWatch').classList.toggle('hidden', !wn);
     $('gMode').textContent = S.org ? '🎖 คุมเกม' : S.watch ? '👁 ชม' : S.solo ? 'เล่นกับบอท' : 'ห้อง';
+    var glv = lvOf(gm.level); $('gLv').textContent = glv === 'primary' ? 'ประถม' : 'มัธยม'; $('gLv').classList.toggle('pri', glv === 'primary');
     $('playArea').classList.toggle('hidden', S.watch);
     $('watchPanel').classList.toggle('hidden', !S.watch || !!S.org);
     $('orgPanel').classList.toggle('hidden', !S.org);
@@ -1185,11 +1191,8 @@
       S.endShown = true;
       creditXp(gm, rankList(gm)); chalDone();
       var delay = (S.lastAnnounce || 0) + 600, code0 = S.code;
-      setTimeout(function () {
-        SFX.play('win');
-        if (S.use3D) window.AMATH3D.podium(rankList(gm));
-      }, delay);
-      setTimeout(function () { if (S.room && S.code === code0) showEnd(gm); }, delay + (S.use3D ? 3600 : 900));
+      /* หน้าต่างผลการแข่งขัน: ชนะ = ฉลอง (พลุกระดาษ ถ้วยรางวัล) · แพ้ = ปลอบใจ (เมฆฝน) แทนแท่นอันดับบนกระดานแบบเดิม */
+      setTimeout(function () { if (S.room && S.code === code0) showEnd(gm); }, delay + 300);
     }
     driveBots(gm);
     tick();
@@ -1270,7 +1273,7 @@
   function assistOn() { return !S.room || !S.room.meta || S.room.meta.assist !== false; }
   function pendingCheck(gm, rack) {
     if (!S.pending.length || gm.over) return null;
-    var v = A.validateMove(gm.board, S.pending.map(function (p) { return { r: p.r, c: p.c, k: rack[p.i], f: p.f }; }));
+    var v = A.validateMove(gm.board, S.pending.map(function (p) { return { r: p.r, c: p.c, k: rack[p.i], f: p.f }; }), gm.level);
     if (!v.ok && /ยังไม่ได้วาง/.test(v.err)) return null;
     return v;
   }
@@ -1478,14 +1481,14 @@
   var pkCb = null;
   function pickFace(k, cb) {
     $('pkTitle').textContent = k === '?' ? 'เบี้ยว่าง: เลือกตัวเลขหรือเครื่องหมาย' : 'เลือกเครื่องหมาย';
-    $('pkOpts').innerHTML = A.facesFor(k).map(function (f) { return '<button data-f="' + esc(f) + '">' + esc(A.show(f)) + '</button>'; }).join('');
+    $('pkOpts').innerHTML = A.facesFor(k, curLevel()).map(function (f) { return '<button data-f="' + esc(f) + '">' + esc(A.show(f)) + '</button>'; }).join('');
     pkCb = cb; modal('mdPick', true);
   }
 
   function submit() {
     var gm = game(); if (!isMyTurn(gm) || !S.pending.length || S.busy) return;
     var rack = gm.racks[S.uid];
-    var v = A.validateMove(gm.board, S.pending.map(function (p) { return { r: p.r, c: p.c, k: rack[p.i], f: p.f }; }));
+    var v = A.validateMove(gm.board, S.pending.map(function (p) { return { r: p.r, c: p.c, k: rack[p.i], f: p.f }; }), gm.level);
     if (!v.ok) {
       toast(v.err + ' (เบี้ยกลับแป้นแล้ว)', true); SFX.play('error');
       if (S.use3D) window.AMATH3D.shake();
@@ -1694,6 +1697,41 @@
   }
 
   /* ---------------- จบเกม ---------------- */
+  /* ผลของฉัน: win / draw / lose (ผู้ชม/ผู้คุมเกม = watch) */
+  function endOutcome(list) {
+    var me = list.filter(function (x) { return x.uid === S.uid; })[0];
+    var top = list.filter(function (x) { return x.rank === 1 && !x.gone; });
+    if (S.watch || !me) return { kind: 'watch', top: top };
+    if (me.rank === 1 && !me.gone) return { kind: top.length > 1 ? 'draw' : 'win', top: top };
+    return { kind: 'lose', top: top };
+  }
+  function confetti(ms) {
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    var layer = document.createElement('div'), colors = ['#ffd23f', '#ff7a45', '#7b3ff2', '#2bbfe0', '#22c55e', '#ff5f8f'];
+    layer.className = 'confetti';
+    for (var i = 0; i < 90; i++) {
+      var p = document.createElement('i'), w = 6 + Math.random() * 7;
+      p.style.left = (Math.random() * 100) + '%'; p.style.width = w + 'px'; p.style.height = (w * (0.4 + Math.random() * 0.8)) + 'px';
+      p.style.background = colors[i % colors.length]; p.style.animationDelay = (Math.random() * 0.9) + 's';
+      p.style.animationDuration = (2.2 + Math.random() * 1.8) + 's'; p.style.setProperty('--dx', (Math.random() * 160 - 80) + 'px'); p.style.setProperty('--rot', (Math.random() * 900 - 450) + 'deg');
+      if (i % 3 === 0) p.style.borderRadius = '50%';
+      layer.appendChild(p);
+    }
+    document.body.appendChild(layer);
+    setTimeout(function () { layer.remove(); }, ms || 5200);
+  }
+  function paintEndHero(list) {
+    var o = endOutcome(list), names = o.top.map(function (x) { return x.name; }).join(' และ '), h = $('enHero');
+    h.className = 'en-hero ' + o.kind;
+    var html;
+    if (o.kind === 'win') html = '<div class="en-burst"></div><div class="en-ic">🏆</div><div class="en-stars"><i>⭐</i><i>✨</i><i>⭐</i></div><h3>ยินดีด้วย! คุณชนะ</h3><p>เก่งมาก ฝีมือการคิดเลขยอดเยี่ยม</p>';
+    else if (o.kind === 'draw') html = '<div class="en-burst"></div><div class="en-ic">🤝</div><h3>เสมอกัน!</h3><p>คะแนนสูงสุดเท่ากับ ' + esc(o.top.filter(function (x) { return x.uid !== S.uid; }).map(function (x) { return x.name; }).join(' และ ')) + '</p>';
+    else if (o.kind === 'lose') html = '<div class="en-cloud">☁️<span class="rain"><i></i><i></i><i></i><i></i><i></i></span></div><div class="en-ic sad">😢</div><h3>เสียใจด้วย คุณแพ้</h3><p>' + (names ? 'ผู้ชนะคือ ' + esc(names) + ' · ' : '') + 'ไม่เป็นไร สู้ใหม่ครั้งหน้า!</p>';
+    else html = '<div class="en-burst"></div><div class="en-ic">🏆</div><h3>' + (o.top.length > 1 ? 'เสมอกัน: ' : 'ผู้ชนะ: ') + esc(names || '-') + '</h3><p>จบการแข่งขัน</p>';
+    h.innerHTML = html;
+    if (o.kind === 'lose') SFX.play('lose'); else { SFX.play('win'); confetti(); }
+    return o;
+  }
   function showEnd(gm) {
     var ov = gm.over, adj = ov.adj || {};
     $('enReason').textContent = ov.reason === 'out'
@@ -1710,6 +1748,7 @@
         '<span class="bar"><i style="background:' + x.color + '" data-w="' + Math.max(2, Math.round(Math.max(0, x.score) / max * 100)) + '"></i></span></span>' +
         '<span class="sc" data-v="' + x.score + '">0</span></li>';
     }).join('');
+    paintEndHero(list);
     modal('mdEnd', true);
     recordStats(gm, list);
     setTimeout(function () { Array.prototype.forEach.call($('enRank').querySelectorAll('.bar i'), function (b) { b.style.width = b.dataset.w + '%'; }); }, 60);
@@ -2247,9 +2286,9 @@
     try { return new Date(at).toLocaleString('th-TH', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + ' น.'; }
     catch (e) { return new Date(at).toString(); }
   }
-  function timeTextOf(t) {
+  function timeTextOf(t, lvl) {
     t = t || {};
-    return t.mode === 'total' ? 'เวลารวมคนละ ' + clampMin(t.min) + ' นาที' : 'เวลาต่อตา ' + Math.round((t.sec || 180) / 60) + ' นาที';
+    return (lvl ? lvText(lvl) + ' · ' : '') + (t.mode === 'total' ? 'เวลารวมคนละ ' + clampMin(t.min) + ' นาที' : 'เวลาต่อตา ' + Math.round((t.sec || 180) / 60) + ' นาที');
   }
   function badgeCount() {
     var n = Object.keys(SO.inReq).length;
@@ -2267,7 +2306,7 @@
     if (due.length) {
       b.innerHTML = due.map(function (id) {
         var c = SO.chals[id], o = chalOther(c), started = DB.now() >= c.at;
-        return '<div class="cb-row"><span class="cb-ic">⚔️</span><span class="cb-tx"><b>นัดแข่งกับ ' + esc(o.n) + '</b><small>' + esc(fmtWhen(c.at)) + ' · ' + esc(timeTextOf(c.time)) + (started ? ' · ถึงเวลาแล้ว' : ' · เข้าห้องรอได้เลย') + '</small></span>' +
+        return '<div class="cb-row"><span class="cb-ic">⚔️</span><span class="cb-tx"><b>นัดแข่งกับ ' + esc(o.n) + '</b><small>' + esc(fmtWhen(c.at)) + ' · ' + esc(timeTextOf(c.time, c.lv)) + (started ? ' · ถึงเวลาแล้ว' : ' · เข้าห้องรอได้เลย') + '</small></span>' +
           '<button class="btn primary small" data-enter="' + esc(id) + '">เข้าห้องแข่ง</button></div>';
       }).join('');
     }
@@ -2335,7 +2374,7 @@
     var ids = Object.keys(SO.chals).sort(function (a, b) { return SO.chals[a].at - SO.chals[b].at; });
     if (ids.length) {
       h += '<h4>คำท้าแข่ง</h4><ul class="fr-list">' + ids.map(function (id) {
-        var c = SO.chals[id], o = chalOther(c), st = chalState(c, now), mine = c.from === me, sub = esc(fmtWhen(c.at)) + ' · ' + esc(timeTextOf(c.time)), act = '', head;
+        var c = SO.chals[id], o = chalOther(c), st = chalState(c, now), mine = c.from === me, sub = esc(fmtWhen(c.at)) + ' · ' + esc(timeTextOf(c.time, c.lv)), act = '', head;
         if (st === 'pending' && !mine) { head = esc(o.n) + ' ท้าแข่งกับคุณ'; act = '<button class="btn primary small" data-fa="cAccept" data-c="' + id + '">ตอบรับ</button><button class="btn ghost small" data-fa="cDecline" data-c="' + id + '">ปฏิเสธ</button>'; }
         else if (st === 'pending') { head = 'รอ ' + esc(o.n) + ' ตอบรับคำท้า'; act = '<button class="btn ghost small" data-fa="cCancel" data-c="' + id + '">ยกเลิก</button>'; }
         else if (st === 'due') { head = 'นัดแข่งกับ ' + esc(o.n) + ' · ถึงเวลาแล้ว'; act = '<button class="btn primary small" data-enter="' + id + '">เข้าห้องแข่ง</button>'; }
@@ -2398,7 +2437,7 @@
     $('chName').textContent = x.n || '';
     $('chDate').value = d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
     $('chTime').value = pad2(d.getHours()) + ':' + pad2(d.getMinutes());
-    $('chMode').value = 'turn'; $('chTurn').value = '180'; $('chTotal').value = 22; $('chOver').value = 'penalty';
+    $('chLevel').value = lvOf(localStorage.getItem('amath_glv')); $('chMode').value = 'turn'; $('chTurn').value = '180'; $('chTotal').value = 22; $('chOver').value = 'penalty';
     $('chTurnWrap').classList.remove('hidden'); $('chTotalWrap').classList.add('hidden');
     $('chMsg').textContent = '';
     modal('mdChal', true);
@@ -2413,7 +2452,7 @@
     if (at > Date.now() + 30 * 86400000) { $('chMsg').textContent = 'นัดล่วงหน้าได้ไม่เกิน 30 วัน'; return; }
     var time = $('chMode').value === 'total' ? { mode: 'total', min: clampMin($('chTotal').value), over: $('chOver').value === 'skip' ? 'skip' : 'penalty' } : { mode: 'turn', sec: +$('chTurn').value || 180 };
     var id = 'c' + Date.now().toString(36) + rnd(4, 'abcdefghijkmnpqrstuvwxyz23456789'), o = {};
-    o['amath/chal/' + id] = { from: ME.pid, to: t.pid, fn: ME.name, tn: t.n, at: at, st: 'pending', time: time };
+    o['amath/chal/' + id] = { from: ME.pid, to: t.pid, fn: ME.name, tn: t.n, at: at, st: 'pending', time: time, lv: lvOf($('chLevel').value) };
     o['amath/mychal/' + ME.pid + '/' + id] = true; o['amath/mychal/' + t.pid + '/' + id] = true;
     $('chGo').disabled = true;
     soRun(DB.update(o), 'ส่งคำท้าถึง ' + t.n + ' แล้ว').then(function () { $('chGo').disabled = false; modal('mdChal', false); });
@@ -2451,7 +2490,7 @@
           if (room !== code) { $('inCode').value = room; joinRoom(room); return; }
           var now = DB.now(), pl = {}, t = c.time || {};
           pl[S.uid] = meEntry(ME.name, now);
-          var meta = { host: S.uid, status: 'lobby', createdAt: now, timeLimit: t.mode === 'turn' ? (t.sec || 180) : 180, assist: true, chal: id, chalA: c.from, chalB: c.to, chalN: c.fn + ' กับ ' + c.tn };
+          var meta = { host: S.uid, status: 'lobby', createdAt: now, timeLimit: t.mode === 'turn' ? (t.sec || 180) : 180, assist: true, level: lvOf(c.lv), chal: id, chalA: c.from, chalB: c.to, chalN: c.fn + ' กับ ' + c.tn };
           if (t.mode === 'total') { meta.timeMode = 'total'; meta.totalMin = clampMin(t.min); meta.overMode = t.over === 'skip' ? 'skip' : 'penalty'; }
           return DB.tx('amath/rooms/' + code, function (cur) { if (cur) return; return { meta: meta, players: pl }; }).then(function (r2) {
             homeMsg('');
@@ -2545,8 +2584,17 @@
   }
 
   /* ---------------- กติกา ---------------- */
-  function buildRulesTable() {
-    var t = A.TILESET, h = '<tr><td>เบี้ย</td><td>จำนวน</td><td>คะแนน</td><td>เบี้ย</td><td>จำนวน</td><td>คะแนน</td><td>เบี้ย</td><td>จำนวน</td><td>คะแนน</td></tr>';
+  /* ระดับ A-MATH ของห้อง/เกม: primary = ประถมศึกษา (70 ตัว) · secondary = มัธยมศึกษา (100 ตัว) */
+  function lvOf(x) { return x === 'primary' ? 'primary' : 'secondary'; }
+  function lvText(x, long) { var p = lvOf(x) === 'primary'; return (p ? 'ประถมศึกษา' : 'มัธยมศึกษา') + (long ? (p ? ' (เบี้ย 70 ตัว)' : ' (เบี้ย 100 ตัว)') : ''); }
+  function curLevel() { var g = S.room && S.room.game; return lvOf((g && g.level) || (S.room && S.room.meta && S.room.meta.level)); }
+  function buildRulesTable(level) {
+    level = lvOf(level);
+    Array.prototype.forEach.call($('rlTabs').children, function (b) { b.classList.toggle('on', b.dataset.lv === level); });
+    $('rlNote').textContent = level === 'primary'
+      ? 'รุ่นประถมศึกษา: ไม่มีเลข 17 18 19 และไม่มีเบี้ย × ÷ แยก (มีแต่ ×/÷) เบี้ยว่างแทนได้เฉพาะ 0–16, 20 และเครื่องหมาย'
+      : 'รุ่นมัธยมศึกษา: เลข 0–20 ครบ เบี้ยว่างแทนได้ทุกตัว 0–20 และเครื่องหมาย';
+    var t = A.tilesetOf(level), h = '<tr><td>เบี้ย</td><td>จำนวน</td><td>คะแนน</td><td>เบี้ย</td><td>จำนวน</td><td>คะแนน</td><td>เบี้ย</td><td>จำนวน</td><td>คะแนน</td></tr>';
     for (var i = 0; i < t.length; i += 3) {
       h += '<tr>';
       for (var j = i; j < i + 3; j++) {
@@ -2557,6 +2605,7 @@
     }
     $('rulesTiles').innerHTML = h;
   }
+  function openRules() { buildRulesTable(S.room ? curLevel() : 'secondary'); modal('mdRules', true); }
 
   /* ---------------- ผูกปุ่ม ---------------- */
   function bind() {
@@ -2578,7 +2627,9 @@
       b.appendChild(sp); setTimeout(function () { sp.remove(); }, 600);
     });
     $('inCode').addEventListener('keydown', function (e) { if (e.key === 'Enter') joinRoom($('inCode').value); });
-    $('btnRulesHome').onclick = function () { modal('mdRules', true); };
+    $('btnRulesHome').onclick = openRules;
+    $('rlTabs').onclick = function (e) { var b = e.target.closest('[data-lv]'); if (b) buildRulesTable(b.dataset.lv); };
+    $('lbLevel').onchange = function () { setTimeMeta('level', lvOf($('lbLevel').value)); };
     $('rlClose').onclick = function () { modal('mdRules', false); };
     $('lbTime').onchange = setTime;
     $('btnStart').onclick = startGame;
@@ -2619,7 +2670,7 @@
     $('btnMenu').onclick = function () { var gR = game(); $('mnResign').classList.toggle('hidden', !canResign(gR)); $('mnHint').textContent = S.org ? 'ออกจากหน้านี้แล้วกลับมาคุมเกมต่อได้ โดยกรอกรหัสห้องเดิมแล้วกด 👁 เข้าชม (เกมยังดำเนินต่อ)' : S.watch ? 'ออกจากการชมแล้วกลับมาชมต่อได้ด้วยรหัสห้องเดิม' : S.solo ? 'ถ้ากลับหน้าแรก เกมกับบอทนี้จะจบลง' : 'ถ้าออกจากเกม ต้องกลับมาด้วยรหัสห้องเดิมภายใน 5 นาที ไม่อย่างนั้นจะถือว่าแพ้'; modal('mdMenu', true); };
     $('mnClose').onclick = function () { modal('mdMenu', false); };
     $('mnResign').onclick = function () { modal('mdMenu', false); askResign(); };
-    $('mnRules').onclick = function () { modal('mdMenu', false); modal('mdRules', true); };
+    $('mnRules').onclick = function () { modal('mdMenu', false); openRules(); };
     $('mnLog').onclick = function () { modal('mdMenu', false); modal('mdLog', true); };
     $('lgClose').onclick = function () { modal('mdLog', false); };
     $('mnHome').onclick = function () { if (S.solo) { goHome(true); return; } var c = S.code, w = S.watch; goHome(w); if (c) $('inCode').value = c; };

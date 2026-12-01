@@ -134,6 +134,10 @@
 
       <div class="card stagger" style="--i:2">
         <div class="cardh">ตั้งค่าเกม</div>
+        <label id="lbLevelWrap" class="fld">ระดับ A-MATH
+          <select id="lbLevel"><option value="secondary">มัธยมศึกษา (เบี้ย 100 ตัว)</option><option value="primary">ประถมศึกษา (เบี้ย 70 ตัว)</option></select>
+        </label>
+        <p id="lbLevelView" class="lvl-view"></p>
         <div id="lbTimeWrap">
           <label class="fld">รูปแบบการจับเวลา
             <select id="lbTimeMode">
@@ -179,7 +183,7 @@
   <section id="scrGame" class="screen hidden">
     <header class="gbar">
       <button id="btnMenu" class="icon" title="เมนู">☰</button>
-      <div class="gcode"><span id="gMode" class="chip">ห้อง</span> <b id="gCode"></b></div>
+      <div class="gcode"><span id="gMode" class="chip">ห้อง</span> <b id="gCode"></b> <span id="gLv" class="chip lvchip" title="ระดับ A-MATH"></span></div>
       <div class="spacer"></div>
       <span id="gWatch" class="pill sm hidden">👁 0</span>
       <span class="pill sm">🎒 <b id="gBag">0</b></span>
@@ -282,6 +286,9 @@
 <div id="mdBot" class="modal hidden">
   <div class="mbox">
     <h3>🤖 เล่นกับบอท</h3>
+    <label class="fld">ระดับ A-MATH
+      <select id="bsGameLv"><option value="secondary">มัธยมศึกษา (เบี้ย 100 ตัว)</option><option value="primary">ประถมศึกษา (เบี้ย 70 ตัว)</option></select>
+    </label>
     <label class="fld">จำนวนบอท
       <select id="bsCount">
         <option value="1">1 ตัว (เล่น 2 คน)</option>
@@ -479,6 +486,9 @@
       <label class="fld">วันที่นัด<input id="chDate" type="date"></label>
       <label class="fld">เวลานัด<input id="chTime" type="time"></label>
     </div>
+    <label class="fld">ระดับ A-MATH
+      <select id="chLevel"><option value="secondary">มัธยมศึกษา (เบี้ย 100 ตัว)</option><option value="primary">ประถมศึกษา (เบี้ย 70 ตัว)</option></select>
+    </label>
     <label class="fld">รูปแบบการจับเวลา
       <select id="chMode"><option value="turn">จำกัดเวลาต่อตา</option><option value="total">เวลารวมทั้งเกมต่อคน</option></select>
     </label>
@@ -548,7 +558,7 @@
 <!-- จบเกม -->
 <div id="mdEnd" class="modal hidden">
   <div class="mbox">
-    <h3>🏆 จบเกม</h3>
+    <div id="enHero" class="en-hero"></div>
     <p id="enReason" class="hint"></p>
     <ol id="enRank" class="rank"></ol>
     <p id="enXp" class="en-xp hidden"></p>
@@ -576,6 +586,10 @@
       <li>หรือเมื่อทุกคนไม่ได้ลงเบี้ยติดกัน 3 รอบ แต่ละคนถูกหักคะแนนเท่ากับเบี้ยที่เหลือในมือ</li>
       <li>หมดเวลาต่อตา ถือว่าผ่าน</li>
     </ol>
+    <div id="rlTabs" class="seg">
+      <button data-lv="secondary" class="on">มัธยมศึกษา · เบี้ย 100 ตัว</button><button data-lv="primary">ประถมศึกษา · เบี้ย 70 ตัว</button>
+    </div>
+    <p id="rlNote" class="hint left"></p>
     <table class="tset" id="rulesTiles"></table>
     <button id="rlClose" class="btn primary">ปิด</button>
   </div>
