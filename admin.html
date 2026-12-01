@@ -7,6 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&family=Mitr:wght@500;600&display=swap" rel="stylesheet">
+<link rel="icon" type="image/png" href="favicon-64.png">
 <link rel="stylesheet" href="amath.css">
 </head>
 <body class="admin-page">
@@ -73,6 +74,31 @@
           <div class="cardh"><span class="ci c2">⚙️</span>การสร้างห้อง</div>
           <label class="switch"><input type="checkbox" id="cfAllow"><span class="sl"></span><span>อนุญาตให้นักเรียนสร้างห้องเอง</span></label>
           <p id="cfText" class="hint left"></p>
+        </section>
+
+        <section class="card">
+          <div class="cardh"><span class="ci c4">🚦</span>จำกัดผู้เล่นออนไลน์</div>
+          <p class="lm-now">ตอนนี้อยู่ในห้องเกม <b id="lmNow">0</b> คน</p>
+          <div class="lm-row">
+            <label class="fld">รับได้พร้อมกันสูงสุด (คน)<input id="lmMax" type="number" inputmode="numeric" min="10" max="100" step="1" value="85"></label>
+            <button id="lmSave" class="btn primary small">บันทึก</button>
+          </div>
+          <p class="hint left">คนที่เข้ามาเกินจำนวนนี้จะเห็นข้อความให้รอ หรือฝึกกับบอทไปก่อน คนที่อยู่ในห้องแล้วกลับเข้าได้เสมอ (แนะนำ 85 เผื่อการเชื่อมต่อสั้น ๆ อื่น ๆ)</p>
+        </section>
+
+        <section class="card">
+          <div class="cardh"><span class="ci c5">🏷</span>ตัวเลือกในโปรไฟล์สมาชิก</div>
+          <div class="op-kind">
+            <b>ตำแหน่ง</b>
+            <div id="opRoles" class="op-chips"></div>
+            <div class="op-add"><input id="opRoleNew" maxlength="30" placeholder="เพิ่มตำแหน่ง เช่น ผู้ปกครอง"><button id="opRoleAdd" class="btn ghost small">＋ เพิ่ม</button></div>
+          </div>
+          <div class="op-kind">
+            <b>สถานภาพ</b>
+            <div id="opSts" class="op-chips"></div>
+            <div class="op-add"><input id="opStNew" maxlength="30" placeholder="เพิ่มสถานภาพ"><button id="opStAdd" class="btn ghost small">＋ เพิ่ม</button></div>
+          </div>
+          <p class="hint left">"ไม่ระบุ" ของสถานภาพมีให้เลือกเสมอ · ลบตัวเลือกแล้ว สมาชิกที่ใช้อยู่จะแสดงเป็น "ไม่ระบุ" จนกว่าจะเลือกใหม่</p>
         </section>
 
         <section class="card">

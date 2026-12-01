@@ -8,6 +8,14 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&family=Mitr:wght@500;600&display=swap" rel="stylesheet">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#7b3ff2">
+<link rel="icon" type="image/png" href="favicon-64.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="A-MATH">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="stylesheet" href="amath.css">
 </head>
 <body>
@@ -41,10 +49,13 @@
         <div class="me-acts">
           <button id="btnSignup" class="btn primary small">สมัครสมาชิก</button>
           <button id="btnLogin" class="btn ghost small">เข้าสู่ระบบ</button>
+          <button id="btnFriends" class="btn ghost small hidden">👥 เพื่อน<span id="frBadge" class="nbadge hidden">0</span></button>
           <button id="btnProfile" class="btn ghost small hidden">✏️ แก้ไขโปรไฟล์</button>
           <button id="btnLogout" class="btn ghost small hidden">ออกจากระบบ</button>
         </div>
       </div>
+
+      <div id="chalBanner" class="card chal-banner hidden"></div>
 
       <div class="tiles">
         <button id="btnCreate" class="action-card primary stagger hidden" style="--i:2">
@@ -87,6 +98,7 @@
           <button id="btnRank" class="btn ghost">🏆 อันดับผู้เล่น</button>
           <button id="btnRulesHome" class="btn ghost">📖 อ่านกติกา</button>
           <a id="lnkAdmin" class="btn ghost" href="admin.html">🔐 สำหรับครู (ผู้ดูแล)</a>
+          <button id="btnInstall" class="btn ghost">📲 ติดตั้งแอป</button>
         </div>
         <p id="homeMsg" class="msg"></p>
       </div>
@@ -439,7 +451,62 @@
       <div class="stat"><span class="n" id="usW">0</span><span class="l">ชนะ</span></div>
       <div class="stat"><span class="n" id="usB">0</span><span class="l">คะแนนสูงสุด</span></div>
     </div>
-    <button id="usClose" class="btn primary">ปิด</button>
+    <p id="usOn" class="us-on hidden"></p>
+    <div id="usActs" class="us-acts"></div>
+    <button id="usClose" class="btn link">ปิด</button>
+  </div>
+</div>
+
+<!-- เพื่อน -->
+<div id="mdFriends" class="modal hidden">
+  <div class="mbox tall">
+    <h3>👥 เพื่อน</h3>
+    <div class="fr-search">
+      <input id="frName" maxlength="16" placeholder="ค้นหาด้วยชื่อผู้ใช้" autocomplete="off">
+      <button id="frFind" class="btn primary small">ค้นหา</button>
+    </div>
+    <p id="frMsg" class="msg"></p>
+    <div id="frBody"></div>
+    <button id="frClose" class="btn link">ปิด</button>
+  </div>
+</div>
+
+<!-- ท้าแข่ง -->
+<div id="mdChal" class="modal hidden">
+  <div class="mbox">
+    <h3>⚔️ ท้าแข่งกับ <span id="chName"></span></h3>
+    <div class="row2">
+      <label class="fld">วันที่นัด<input id="chDate" type="date"></label>
+      <label class="fld">เวลานัด<input id="chTime" type="time"></label>
+    </div>
+    <label class="fld">รูปแบบการจับเวลา
+      <select id="chMode"><option value="turn">จำกัดเวลาต่อตา</option><option value="total">เวลารวมทั้งเกมต่อคน</option></select>
+    </label>
+    <label class="fld" id="chTurnWrap">เวลาต่อตา
+      <select id="chTurn"><option value="60">1 นาที</option><option value="120">2 นาที</option><option value="180" selected>3 นาที</option><option value="300">5 นาที</option></select>
+    </label>
+    <div id="chTotalWrap" class="row2 hidden">
+      <label class="fld">เวลารวมต่อคน (นาที)<input id="chTotal" type="number" inputmode="numeric" min="1" max="120" step="1" value="22"></label>
+      <label class="fld">เมื่อเวลาหมด
+        <select id="chOver"><option value="penalty">เล่นต่อได้ หักนาทีละ 10 คะแนน</option><option value="skip">ข้ามตาอัตโนมัติ</option></select>
+      </label>
+    </div>
+    <p class="hint left">เพื่อนต้องตอบรับก่อน · ถึงวันนัด ห้องแข่งเปิดได้ตั้งแต่ 10 นาทีก่อนเวลานัด ถึง 30 นาทีหลังเวลานัด</p>
+    <p id="chMsg" class="msg"></p>
+    <div class="row center">
+      <button id="chGo" class="btn primary">ส่งคำท้า</button>
+      <button id="chCancel" class="btn ghost">ยกเลิก</button>
+    </div>
+  </div>
+</div>
+
+<!-- ติดตั้งแอป (สำหรับเบราว์เซอร์ที่ไม่มีปุ่มติดตั้งอัตโนมัติ เช่น iPhone/iPad) -->
+<div id="mdInstall" class="modal hidden">
+  <div class="mbox">
+    <h3>📲 ติดตั้ง A-MATH ลงเครื่อง</h3>
+    <p class="hint">ไม่ต้องผ่าน Play Store หรือ App Store · ติดตั้งแล้วเปิดจากไอคอนบนหน้าจอได้เลย และเล่นกับบอทได้แม้ไม่มีอินเทอร์เน็ต</p>
+    <ol id="inSteps" class="in-steps"></ol>
+    <button id="inClose" class="btn primary">เข้าใจแล้ว</button>
   </div>
 </div>
 

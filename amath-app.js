@@ -68,6 +68,14 @@
         return function () { q.off('value', f); };
       },
       dropOnLeave: function (path) { try { wake(); db.ref(path).onDisconnect().remove(); } catch (e) { } },
+      /* นับคนที่เชื่อมต่ออยู่ในห้องเกม: มีค่าเมื่อเชื่อมต่อ เซิร์ฟเวอร์ลบให้เองเมื่อหลุด */
+      live: function (path) {
+        wake();
+        var conn = db.ref('.info/connected'), r = db.ref(path), TS = firebase.database.ServerValue.TIMESTAMP;
+        var f = function (s) { if (s.val() === true) r.onDisconnect().remove().then(function () { return r.set(TS); }).catch(function () { }); };
+        conn.on('value', f);
+        return function () { conn.off('value', f); try { r.onDisconnect().cancel(); r.remove().catch(function () { }); } catch (e) { } };
+      },
       /* บันทึกหลายตำแหน่งพร้อมกันแบบทั้งหมดหรือไม่เลย ({'path': ค่า, ...}) */
       update: function (o) { wake(); return db.ref().update(o); },
       ts: function () { return firebase.database.ServerValue.TIMESTAMP; },
@@ -136,6 +144,12 @@
         return this.on(path, function (v) { if (!v) { cb(v); return; } var o = {}; Object.keys(v).sort().slice(-n).forEach(function (k) { o[k] = v[k]; }); cb(o); });
       },
       dropOnLeave: function () { },
+      live: function (path) {
+        var put = function (v) { tree = load(); setAt(path, v); save(); if (ch) ch.postMessage(1); fire(); };
+        var f = function () { put(null); };
+        put(Date.now()); window.addEventListener('pagehide', f);
+        return function () { window.removeEventListener('pagehide', f); put(null); };
+      },
       wake: function () { }, sleepSoon: function () { },
       update: function (o) { tree = load(); Object.keys(o).forEach(function (p) { setAt(p, o[p]); }); save(); if (ch) ch.postMessage(1); fire(); return Promise.resolve(); },
       ts: function () { return Date.now(); },
@@ -298,8 +312,8 @@
   }
   function pAvatar(u, name, color, bot) {
     var m = memOf(u); if (!m) return avatarHTML(name, color, bot);
-    var p = preset(m.av);
-    return '<span class="avatar pav" style="--c:' + color + ';' + (m.av === 'img' && m.img ? '' : 'background:linear-gradient(140deg,' + p[1] + ',' + p[2] + ')') + '">' +
+    var p = preset(m.av), pid = S.room.players[u].pid;
+    return '<span class="avatar pav' + topCls(pid) + '" data-tp="' + esc(pid) + '" style="--c:' + color + ';' + (m.av === 'img' && m.img ? '' : 'background:linear-gradient(140deg,' + p[1] + ',' + p[2] + ')') + '">' +
       (m.av === 'img' && m.img ? '<img src="' + esc(m.img) + '" alt="">' : p[0]) + '</span>';
   }
   function pLv(u) { var m = memOf(u); return m ? ' <span class="lvb ' + lvTier(m.lv) + '">Lv ' + m.lv + '</span>' : ''; }
@@ -325,13 +339,35 @@
   }
   function homeMsg(m) { $('homeMsg').textContent = m || ''; }
   var cfCb = null;
-  function confirmBox(title, text, cb) { $('cfTitle').textContent = title; $('cfText').textContent = text; cfCb = cb; modal('mdConfirm', true); }
+  function confirmBox(title, text, cb, labels) {
+    $('cfTitle').textContent = title; $('cfText').textContent = text; cfCb = cb;
+    $('cfOk').textContent = (labels && labels.ok) || 'ตกลง'; $('cfCancel').textContent = (labels && labels.cancel) || 'ยกเลิก';
+    modal('mdConfirm', true);
+  }
+  /* ---------- จำกัดจำนวนคนในห้องเกมออนไลน์พร้อมกัน (กันเกินโควตา 100 การเชื่อมต่อของ Firebase แบบฟรี) ---------- */
+  var LIVE_DEF = 85;
+  function clampLive(v) { v = Math.round(+v || LIVE_DEF); return Math.max(10, Math.min(100, v)); }
+  function liveStart() { liveStop(); if (S.solo || !S.uid) return; S.liveStop = DB.live('amath/live/' + S.uid); }
+  function liveStop() { var f = S.liveStop; S.liveStop = null; if (f) f(); }
+  /* ตรวจก่อนเข้าห้องใหม่: ถ้าเต็มแล้วแจ้งให้รอ หรือฝึกกับบอทไปก่อน (คนที่อยู่ในห้องเดิมกลับเข้าได้เสมอ) */
+  function liveGate() {
+    if (S.solo) return Promise.resolve(true);
+    return Promise.all([DB.get('amath/live'), DB.get('amath/config/maxLive')]).then(function (r) {
+      var n = Object.keys(r[0] || {}).filter(function (k) { return k !== S.uid; }).length, max = clampLive(r[1]);
+      if (n < max) return true;
+      homeMsg('');
+      confirmBox('⏳ ผู้เล่นออนไลน์เต็มแล้ว', 'ตอนนี้มีผู้ใช้อยู่ในห้องเกม ' + n + ' คน (ระบบรับได้ครั้งละ ' + max + ' คน เพื่อไม่ให้กระทบคนที่กำลังเล่นอยู่) ลองใหม่อีกสักครู่ หรือฝึกกับบอทไปก่อน',
+        function () { openSolo(); }, { ok: '🤖 ฝึกกับบอท', cancel: 'ตกลง' });
+      DB.sleepSoon(function () { return !S.code; });
+      return false;
+    }, function () { return true; });
+  }
 
   /* สิทธิ์สร้างห้อง: ผู้ดูแล (ครู) สร้างได้เสมอ นักเรียนสร้างได้เมื่อครูเปิดสวิตช์ในหน้าผู้ดูแล */
   function loadAccess() {
     return Promise.all([DB.get('amath/config'), DB.get('amath/admins/' + S.uid)]).then(function (r) {
       var cfg = r[0] || {};
-      S.isAdmin = !!r[1];
+      S.isAdmin = !!r[1]; applyOpts(cfg);
       /* โหมดทดลองในเครื่อง: ถ้ายังไม่ได้ตั้งค่า ให้สร้างห้องได้ (ไว้ทดลอง) */
       S.allowCreate = cfg.allowCreate === undefined || cfg.allowCreate === null ? !!DB.local : !!cfg.allowCreate;
       showAccess();
@@ -361,7 +397,8 @@
     S.solo = false;
     homeMsg('กำลังสร้างห้อง…');
     var tries = 0;
-    (function attempt() {
+    liveGate().then(function (ok) { if (ok) attempt(); });
+    function attempt() {
       if (tries++ >= 8) { homeMsg('สร้างห้องไม่สำเร็จ ลองใหม่อีกครั้ง'); return; }
       var code = String(1000 + Math.floor(Math.random() * 9000)), now = D().now();
       D().tx(rootP() + code, function (cur) {
@@ -372,7 +409,7 @@
         if (r.committed && r.val && r.val.meta && r.val.meta.host === S.uid && r.val.meta.createdAt === now) enter(code);
         else attempt();
       }).catch(function (e) { onCreateError(e, attempt); });
-    })();
+    }
   }
 
   function joinRoom(code, silent) {
@@ -388,15 +425,17 @@
       if (!meta) { if (!silent) homeMsg('ไม่พบห้องรหัสนี้'); else localStorage.removeItem('amath_room'); return; }
       var mine = players[S.uid];
       if (silent && !mine) { localStorage.removeItem('amath_room'); return; }
+      if (meta.chal && !mine && !(ME && (meta.chalA === ME.pid || meta.chalB === ME.pid))) { homeMsg('ห้องนี้เป็นห้องท้าแข่งเฉพาะ 2 คน กด 👁 เข้าชม เพื่อดูการแข่งขันได้'); return; }
       if (!mine && meta.status !== 'lobby') { homeMsg('ห้องนี้เริ่มเกมไปแล้ว กด 👁 เข้าชม เพื่อดูการแข่งขันได้'); return; }
-      return txOn(rootP() + code + '/players', function (cur) {
+      return (mine ? Promise.resolve(true) : liveGate()).then(function (ok) { if (ok) return joinTx(); });
+      function joinTx() { return txOn(rootP() + code + '/players', function (cur) {
         if (cur[S.uid]) { if (name) cur[S.uid].name = name; if (ME) cur[S.uid].pid = ME.pid; else delete cur[S.uid].pid; return cur; }
         if (Object.keys(cur).length >= 4) return { __err: 'ห้องนี้เต็มแล้ว (4 ที่) กด 👁 เข้าชม เพื่อดูการแข่งขันได้' };
         cur[S.uid] = meEntry(name, D().now());
         return cur;
       }, true).then(function (r) {
         if (r.ok) enter(code); else if (!silent) homeMsg(r.err || 'เข้าห้องไม่สำเร็จ');
-      });
+      }); }
     }).catch(function (e) { if (!silent) homeMsg('เข้าห้องไม่สำเร็จ: ' + (e.message || e)); });
   }
 
@@ -409,7 +448,8 @@
       if (!meta) { if (!silent) homeMsg('ไม่พบห้องรหัสนี้'); else localStorage.removeItem('amath_room'); return; }
       homeMsg('');
       if (meta.organizer && meta.host === S.uid) { enterOrg(code); return; }
-      enterWatch(code);
+      if (silent) { enterWatch(code); return; }
+      return liveGate().then(function (ok) { if (ok) enterWatch(code); });
     }).catch(function (e) { if (!silent) homeMsg('เข้าชมไม่สำเร็จ: ' + (e.message || e)); });
   }
   function enterWatch(code) {
@@ -428,7 +468,7 @@
       }, k === 'presence'));
     });
     S.leaveWatch = function () { D().set(wpath, null); };
-    startChat(code);
+    startChat(code); liveStart();
   }
   function resetLocal(code) {
     if (S.drag) cancelDrag(false);
@@ -446,7 +486,7 @@
     localStorage.setItem('amath_solo', S.solo ? '1' : '0');
     localStorage.setItem('amath_watch', '0'); localStorage.removeItem('amath_org');
     S.unsub = D().on(rootP() + code, onRoom);
-    startPresence(code);
+    startPresence(code); liveStart();
     if (!S.solo) startChat(code);
   }
   /* ---------- สถานะผู้เล่น (เขียว = อยู่ในเกม, แดง = ออก) และการแพ้เมื่อออกเกิน 5 นาที ---------- */
@@ -500,6 +540,7 @@
     }).then(function (r) { if (r.ok && c.uid === S.uid) S.selfOff = null; if (!r.ok) S.forfeitTry = null; });
   }
   function leaveSub() {
+    liveStop();
     if (S.unsub) { S.unsub(); S.unsub = null; }
     S.unsubs.forEach(function (f) { f(); }); S.unsubs = [];
     if (S.leaveWatch) { S.leaveWatch(); S.leaveWatch = null; }
@@ -540,7 +581,8 @@
     S.solo = false;
     homeMsg('กำลังสร้างห้อง…');
     var tries = 0;
-    (function attempt() {
+    liveGate().then(function (ok) { if (ok) attempt(); });
+    function attempt() {
       if (tries++ >= 8) { homeMsg('สร้างห้องไม่สำเร็จ ลองใหม่อีกครั้ง'); return; }
       var code = String(1000 + Math.floor(Math.random() * 9000)), now = D().now();
       D().tx(rootP() + code, function (cur) {
@@ -550,7 +592,7 @@
         if (r.committed && r.val && r.val.meta && r.val.meta.host === S.uid && r.val.meta.createdAt === now) enterOrg(code);
         else attempt();
       }).catch(function (e) { onCreateError(e, attempt); });
-    })();
+    }
   }
   function enterOrg(code) {
     homeMsg('');
@@ -559,7 +601,7 @@
     S.watch = true; S.org = true; S.orgShow = false; $('opShow').checked = false;
     localStorage.setItem('amath_room', code); localStorage.setItem('amath_solo', '0'); localStorage.setItem('amath_watch', '1'); localStorage.setItem('amath_org', '1');
     S.unsub = D().on(rootP() + code, onRoom);
-    startChat(code);
+    startChat(code); liveStart();
   }
   function closeOrgRoom() {
     confirmBox('ปิดห้องนี้?', 'ผู้เล่นที่อยู่ในห้องรอจะถูกนำออกทั้งหมด', function () {
@@ -581,13 +623,14 @@
     var room = S.room, isHost = (!S.watch || S.org) && room.meta.host === S.uid, ids = sortedPlayers(room);
     $('lbOrg').classList.toggle('hidden', !room.meta.organizer);
     if (room.meta.organizer) $('lbOrg').textContent = '🎖 ผู้คุมเกม: ' + (room.meta.hostName || '') + (S.org ? ' (ฉัน)' : '');
+    if (room.meta.chal) { $('lbOrg').classList.remove('hidden'); $('lbOrg').textContent = '⚔️ ห้องท้าแข่ง: ' + (room.meta.chalN || ''); }
     $('lbCode').textContent = S.code;
     var key = JSON.stringify([ids, room.players, room.meta.host, isHost]);
     if (S.lobbyKey !== key) {
       S.lobbyKey = key;
       $('lbPlayers').innerHTML = ids.map(function (u, i) {
         var pl = room.players[u];
-        return '<li style="--i:' + i + '" data-u="' + esc(u) + '">' + pAvatar(u, pl.name, COLORS[i % 4], pl.bot) + '<span class="nm">' + esc(pl.name) + pLv(u) + (u === S.uid ? ' <small class="lv">(ฉัน)</small>' : '') +
+        return '<li style="--i:' + i + '" data-u="' + esc(u) + '"' + (pl.pid && u !== S.uid ? ' class="mem"' : '') + '>' + pAvatar(u, pl.name, COLORS[i % 4], pl.bot) + '<span class="nm">' + esc(pl.name) + pLv(u) + (u === S.uid ? ' <small class="lv">(ฉัน)</small>' : '') +
           (pl.bot ? ' <small class="lv">' + esc(levelLabel(pl.level)) + '</small>' : '') + '</span>' +
           (u === room.meta.host ? '<span class="host">👑 เจ้าของห้อง</span>' : '') +
           (pl.bot && isHost ? '<button class="rm" data-rm="' + esc(u) + '" title="ลบบอท">✕</button>' : '') + '</li>';
@@ -595,7 +638,7 @@
     }
     $('lbCount').textContent = ids.length + '/4';
     $('lbWatch').textContent = '👁 ผู้ชม ' + Object.keys(room.watchers || {}).length;
-    $('lbBotWrap').classList.toggle('hidden', !isHost || ids.length >= 4);
+    $('lbBotWrap').classList.toggle('hidden', !isHost || ids.length >= 4 || !!room.meta.chal);
     $('lbTimeWrap').classList.toggle('hidden', !isHost);
     $('lbAssistWrap').classList.toggle('hidden', !isHost);
     $('lbAssist').checked = room.meta.assist !== false;
@@ -1140,7 +1183,7 @@
     if (!S.sized && !$('scrGame').classList.contains('hidden')) { S.sized = true; sizeBoard(); }
     if (gm.over && !S.endShown) {
       S.endShown = true;
-      creditXp(gm, rankList(gm));
+      creditXp(gm, rankList(gm)); chalDone();
       var delay = (S.lastAnnounce || 0) + 600, code0 = S.code;
       setTimeout(function () {
         SFX.play('win');
@@ -1173,7 +1216,7 @@
       box.dataset.k = key;
       box.innerHTML = gm.order.map(function (u) {
         var p = S.room.players[u] || {};
-        return '<div class="pchip' + (u === S.uid ? ' me' : '') + '" data-u="' + esc(u) + '">' + pAvatar(u, pname(u), pcolor(u), p.bot) +
+        return '<div class="pchip' + (u === S.uid ? ' me' : '') + (p.pid && u !== S.uid ? ' mem' : '') + '" data-u="' + esc(u) + '">' + pAvatar(u, pname(u), pcolor(u), p.bot) +
           '<div class="meta"><div class="nm"><i class="dot"></i>' + esc(pname(u)) + pLv(u) + '</div><div class="sc" data-v="0">0</div><div class="rk"></div><div class="clk"></div><div class="ps"></div></div></div>';
       }).join('');
     }
@@ -1711,8 +1754,29 @@
      amath/ranks/{pid}    = ข้อมูลสาธารณะสำหรับตารางอันดับ
      amath/avatars/{pid}  = รูปโปรไฟล์ที่อัปโหลด (ย่อแล้ว) · amath/uidp/{uid} = pid */
   var MDOM = '@member.amath.example.com';
-  var ROLES = { teacher: 'ครู', student: 'นักเรียน/นักศึกษา', general: 'บุคคลทั่วไป' };
-  var STATUS = { single: 'โสด', married: 'แต่งงานแล้ว', na: 'ไม่ระบุ' };
+  /* ตัวเลือกตำแหน่ง / สถานภาพ: ผู้ดูแลเพิ่ม-ลดได้ (amath/config/roles, statuses) ถ้ายังไม่ตั้งใช้ค่าเริ่มต้นนี้ */
+  var DEF_OPTS = {
+    roles: { teacher: { label: 'ครู', o: 1 }, student: { label: 'นักเรียน/นักศึกษา', o: 2 }, general: { label: 'บุคคลทั่วไป', o: 3 } },
+    statuses: { single: { label: 'โสด', o: 1 }, married: { label: 'แต่งงานแล้ว', o: 2 } }
+  };
+  var ROLES = {}, STATUS = {}, ROLE_KEYS = [], ST_KEYS = [];
+  function optOrder(o) { return Object.keys(o || {}).filter(function (k) { return o[k] && o[k].label; }).sort(function (a, b) { return (o[a].o || 0) - (o[b].o || 0); }); }
+  function applyOpts(cfg) {
+    var r = (cfg && cfg.roles) || DEF_OPTS.roles, st = (cfg && cfg.statuses) || DEF_OPTS.statuses;
+    ROLE_KEYS = optOrder(r); ST_KEYS = optOrder(st).filter(function (k) { return k !== 'na'; });
+    ROLES = {}; ROLE_KEYS.forEach(function (k) { ROLES[k] = r[k].label; });
+    STATUS = { na: 'ไม่ระบุ' }; ST_KEYS.forEach(function (k) { STATUS[k] = st[k].label; });
+    var opt = function (k, t) { return '<option value="' + esc(k) + '">' + esc(t) + '</option>'; };
+    var su = $('suRole').value;
+    $('suRole').innerHTML = ROLE_KEYS.map(function (k) { return opt(k, ROLES[k]); }).join('');
+    $('suRole').value = ROLES[su] ? su : ROLES.student ? 'student' : (ROLE_KEYS[0] || '');
+    $('rkTabs').innerHTML = '<button data-r="" class="' + (!RK.role ? 'on' : '') + '">ทั้งหมด</button>' + ROLE_KEYS.map(function (k) { return '<button data-r="' + esc(k) + '" class="' + (RK.role === k ? 'on' : '') + '">' + esc(ROLES[k]) + '</button>'; }).join('');
+    if (RK.role && !ROLES[RK.role]) RK.role = '';
+    if (ME) paintMe();
+  }
+  /* ชื่อที่แสดง: ตัวเลือกที่ผู้ดูแลลบไปแล้วแสดงเป็น "ไม่ระบุ" */
+  function roleLabel(k) { return !k ? '' : ROLES[k] || 'ไม่ระบุ'; }
+  function stLabel(k) { return !k || k === 'na' ? '' : STATUS[k] || 'ไม่ระบุ'; }
   var AVS = [['🦊', '#ffb27a', '#ff7a45'], ['🐼', '#b4bfd2', '#6f7d97'], ['🐯', '#ffd27a', '#f2a01f'], ['🐸', '#86e3a0', '#2fae5a'],
     ['🐙', '#ffa3c2', '#e8507f'], ['🦉', '#d3b08c', '#9a7552'], ['🐨', '#c1cddd', '#7f90a8'], ['🐵', '#e7bd92', '#b07a4a'],
     ['🦄', '#d6b8ff', '#9b6bff'], ['🐧', '#9cc8ff', '#3a7ee8'], ['🐢', '#8ee0bd', '#2fa57a'], ['🦁', '#ffdc85', '#e8a400'],
@@ -1777,7 +1841,9 @@
     loadAccess();
   }
   function setMe(pid, m) {
+    var again = ME && ME.pid === pid;
     ME = clone(m); ME.pid = pid;
+    if (!again) setTimeout(socialStart, 0);
     if (!localStorage.getItem('amath_guest_name') && localStorage.getItem('amath_name') !== m.name) localStorage.setItem('amath_guest_name', localStorage.getItem('amath_name') || '');
     localStorage.setItem('amath_name', m.name);
   }
@@ -1788,16 +1854,16 @@
     ['btnProfile', 'btnLogout'].forEach(function (id) { $(id).classList.toggle('hidden', !on); });
     var av = $('meAvatar');
     if (!on) {
-      av.classList.remove('pav'); av.style.background = ''; av.textContent = initial(myName() || '?');
-      showStats(); if (T10.at) paintTop10(); return;
+      av.classList.remove('pav'); av.style.background = ''; av.textContent = initial(myName() || '?'); delete av.dataset.tp; applyTop();
+      showStats(); if (T10.at) paintTop10(); paintSocial(); return;
     }
     $('inName').value = ME.name;
     $('meName').textContent = ME.name;
     paintLv($('meLv'), $('meXpBar'), $('meXp'), ME.xp || 0);
-    $('meRole').textContent = ROLES[ME.role] || ''; $('meRole').classList.toggle('hidden', !ROLES[ME.role]);
-    paintAv(av, ME.av);
+    $('meRole').textContent = roleLabel(ME.role); $('meRole').classList.toggle('hidden', !ME.role);
+    paintAv(av, ME.av); av.dataset.tp = ME.pid; applyTop();
     if (ME.av === 'img') avImg(ME.pid, ME.avv, 'l').then(function (img) { if (ME && ME.av === 'img') paintAv(av, 'img', img); });
-    showStats(); if (T10.at) paintTop10();
+    showStats(); if (T10.at) paintTop10(); paintSocial();
   }
   function accBoot() {
     var u = DB.authUser && DB.authUser();
@@ -1858,11 +1924,11 @@
     }).catch(function (e) { return guestAgain().then(function () { throw e; }); });
   }
   function guestAgain() {
-    return DB.authOut().then(function (uid) { ME = null; switched(uid); }, function () { });
+    return DB.authOut().then(function (uid) { ME = null; socialStop(); switched(uid); }, function () { });
   }
   function logout() {
     return DB.authOut().then(function (uid) {
-      ME = null; switched(uid);
+      ME = null; socialStop(); switched(uid);
       $('inName').value = localStorage.getItem('amath_guest_name') || '';
       localStorage.setItem('amath_name', $('inName').value); localStorage.removeItem('amath_guest_name');
       paintMe(); accIdle();
@@ -1933,9 +1999,10 @@
     $('pfCancel').onclick = function () { modal('mdProfile', false); PF = null; accIdle(); };
     $('pfSave').onclick = saveProfile;
     /* อันดับ */
-    Array.prototype.forEach.call($('rkTabs').children, function (b) {
-      b.onclick = function () { RK.role = b.dataset.r; Array.prototype.forEach.call($('rkTabs').children, function (x) { x.classList.toggle('on', x === b); }); renderRank(); };
-    });
+    $('rkTabs').onclick = function (e) {
+      var b = e.target.closest('button[data-r]'); if (!b) return;
+      RK.role = b.dataset.r; Array.prototype.forEach.call($('rkTabs').children, function (x) { x.classList.toggle('on', x === b); }); renderRank();
+    };
     $('rkList').onclick = function (e) { var li = e.target.closest('[data-p]'); if (li) openUser(li.dataset.p); };
     $('rkClose').onclick = function () { modal('mdRank', false); accIdle(); };
     $('usClose').onclick = function () { modal('mdUser', false); };
@@ -1973,10 +2040,14 @@
   function openProfile() {
     if (!ME) return;
     PF = { av: ME.av, img: null };
-    $('pfName').value = ME.name; $('pfRole').value = ME.role || 'student'; $('pfSt').value = ME.st || 'na';
+    $('pfName').value = ME.name;
+    var opt = function (k, t) { return '<option value="' + esc(k) + '">' + esc(t) + '</option>'; };
+    $('pfRole').innerHTML = (ME.role && !ROLES[ME.role] ? opt(ME.role, 'ไม่ระบุ (ตัวเลือกเดิมถูกยกเลิก โปรดเลือกใหม่)') : '') + ROLE_KEYS.map(function (k) { return opt(k, ROLES[k]); }).join('');
+    $('pfSt').innerHTML = opt('na', 'ไม่ระบุ') + (ME.st && ME.st !== 'na' && !STATUS[ME.st] ? opt(ME.st, 'ไม่ระบุ (ตัวเลือกเดิมถูกยกเลิก)') : '') + ST_KEYS.map(function (k) { return opt(k, STATUS[k]); }).join('');
+    $('pfRole').value = ME.role || ROLE_KEYS[0] || ''; $('pfSt').value = ME.st || 'na';
     $('pfShowRole').checked = ME.showRole !== false; $('pfShowSt').checked = !!ME.showSt;
     paintLv($('pfLv'), $('pfXpBar'), $('pfXp'), ME.xp || 0);
-    $('pfMsg').textContent = ''; paintPf(); modal('mdProfile', true);
+    $('pfMsg').textContent = ''; $('pfAvatar').dataset.tp = ME.pid; paintPf(); applyTop(); modal('mdProfile', true);
     if (ME.av === 'img') avImg(ME.pid, ME.avv, 'l').then(function (img) { if (PF && PF.av === 'img' && !PF.img) { PF.cur = img; paintPf(); } });
   }
   function paintPf() {
@@ -1985,8 +2056,8 @@
   }
   function rankEntry(m) {
     var r = { n: m.name, xp: m.xp || 0, g: m.g || 0, w: m.w || 0, b: m.b || 0, av: m.av, avv: m.avv || 0 };
-    if (m.showRole !== false && ROLES[m.role]) r.r = m.role;
-    if (m.showSt && STATUS[m.st] && m.st !== 'na') r.s = m.st;
+    if (m.showRole !== false && m.role) r.r = m.role;
+    if (m.showSt && m.st && m.st !== 'na') r.s = m.st;
     return r;
   }
   function saveProfile() {
@@ -2049,7 +2120,7 @@
   /* ----- ตารางอันดับ ----- */
   function openRank() {
     modal('mdRank', true); $('rkList').innerHTML = '<li class="rk-empty">กำลังโหลด…</li>'; $('rkMe').textContent = '';
-    DB.top('amath/ranks', 'xp', 200).then(function (a) { RK.list = a; renderRank(); }, function (e) { $('rkList').innerHTML = '<li class="rk-empty">โหลดอันดับไม่ได้: ' + esc(accErr(e)) + '</li>'; });
+    DB.top('amath/ranks', 'xp', 200).then(function (a) { RK.list = a; setTop3(a); renderRank(); }, function (e) { $('rkList').innerHTML = '<li class="rk-empty">โหลดอันดับไม่ได้: ' + esc(accErr(e)) + '</li>'; });
   }
   function renderRank() {
     var a = RK.list.filter(function (x) { return !RK.role || x.r === RK.role; }).slice(0, 100);
@@ -2059,13 +2130,29 @@
     paintRankAvatars($('rkList'), a);
     $('rkMe').textContent = !ME ? 'สมัครสมาชิกเพื่อสะสม XP และขึ้นตารางอันดับ' : mine >= 0 ? 'คุณอยู่อันดับที่ ' + (mine + 1) : (RK.role && RK.role !== ME.role) ? '' : 'คุณยังไม่ติด 100 อันดับแรก · เล่นต่อเพื่อสะสม XP';
   }
+  /* สัญลักษณ์อันดับ 1–3 (มงกุฎ + กรอบรูป) แสดงทุกที่ที่มีรูปโปรไฟล์ (องค์ประกอบที่มี data-tp = pid) */
+  var TOP3 = {};
+  function setTop3(a) {
+    var t = {}; (a || []).slice(0, 3).forEach(function (x, i) { if ((x.xp || 0) > 0) t[x.id] = i + 1; });
+    TOP3 = t; applyTop();
+  }
+  function topCls(pid) { var r = pid && TOP3[pid]; return r ? ' top' + r : ''; }
+  function applyTop() {
+    Array.prototype.forEach.call(document.querySelectorAll('[data-tp]'), function (el) {
+      var r = TOP3[el.dataset.tp] || 0;
+      [1, 2, 3].forEach(function (n) { el.classList.toggle('top' + n, r === n); });
+      if (r) el.title = 'อันดับ ' + r + ' ของตารางอันดับ'; else el.removeAttribute('title');
+    });
+  }
+  function loadTop3() { return DB.top('amath/ranks', 'xp', 3).then(setTop3, function () { }).then(netIdle); }
+
   /* การ์ด 10 อันดับแรกบนหน้าแรก (โหลดใหม่ได้ไม่บ่อยกว่า 1 นาที ยกเว้นสั่ง force) */
   var T10 = { list: [], at: 0 };
   function rankRowHTML(x, i, mine) {
     var L = A.levelOf(x.xp || 0), medal = ['🥇', '🥈', '🥉'];
     return '<li data-p="' + esc(x.id) + '" class="' + (mine ? 'me' : '') + '" style="--i:' + Math.min(i, 12) + '">' +
-      '<span class="rk-no">' + (medal[i] || (i + 1)) + '</span><span class="avatar pav" data-av="' + esc(x.id) + '"></span>' +
-      '<span class="rk-nm"><b>' + esc(x.n) + (mine ? ' <small>(ฉัน)</small>' : '') + '</b><small>' + esc(ROLES[x.r] || '') + '</small></span>' +
+      '<span class="rk-no">' + (medal[i] || (i + 1)) + '</span><span class="avatar pav' + topCls(x.id) + '" data-av="' + esc(x.id) + '" data-tp="' + esc(x.id) + '"></span>' +
+      '<span class="rk-nm"><b>' + esc(x.n) + (mine ? ' <small>(ฉัน)</small>' : '') + '</b><small>' + esc(roleLabel(x.r)) + '</small></span>' +
       '<span class="lvb ' + lvTier(L) + '">Lv ' + L + '</span><span class="rk-xp">' + (x.xp || 0).toLocaleString() + '<small> XP</small></span></li>';
   }
   function paintRankAvatars(box, a) {
@@ -2078,7 +2165,7 @@
   function loadTop10(force) {
     if (!force && Date.now() - T10.at < 60000 && T10.at) { paintTop10(); return; }
     T10.at = Date.now();
-    DB.top('amath/ranks', 'xp', 10).then(function (a) { T10.list = a; paintTop10(); accIdle(); },
+    DB.top('amath/ranks', 'xp', 10).then(function (a) { T10.list = a; setTop3(a); paintTop10(); accIdle(); },
       function (e) { $('t10List').innerHTML = '<li class="rk-empty">โหลดอันดับไม่ได้: ' + esc(accErr(e)) + '</li>'; T10.at = 0; accIdle(); });
   }
   function paintTop10() {
@@ -2088,15 +2175,373 @@
     paintRankAvatars(box, a);
   }
   function openUser(pid) {
-    var x = RK.list.concat(T10.list).filter(function (r) { return r.id === pid; })[0]; if (!x) return;
+    var x = RK.list.concat(T10.list).filter(function (r) { return r.id === pid; })[0];
+    if (x) { showUser(x); return; }
+    DB.get('amath/ranks/' + pid).then(function (r) { if (!r) { toast('ไม่พบข้อมูลผู้เล่น', true); return; } r.id = pid; showUser(r); }, function (e) { toast(accErr(e), true); }).then(netIdle);
+  }
+  function showUser(x) {
+    var pid = x.id;
     $('usName').textContent = x.n;
     paintLv($('usLv'), $('usXpBar'), $('usXp'), x.xp || 0);
-    var tags = []; if (ROLES[x.r]) tags.push(ROLES[x.r]); if (STATUS[x.s]) tags.push(STATUS[x.s]);
+    var tags = []; if (x.r) tags.push(roleLabel(x.r)); if (x.s && x.s !== 'na') tags.push(stLabel(x.s));
     $('usTags').innerHTML = tags.map(function (t) { return '<span class="chip">' + esc(t) + '</span>'; }).join('');
     $('usG').textContent = x.g || 0; $('usW').textContent = x.w || 0; $('usB').textContent = x.b || 0;
-    paintAv($('usAvatar'), x.av === 'img' ? 'p:0' : x.av);
+    paintAv($('usAvatar'), x.av === 'img' ? 'p:0' : x.av); $('usAvatar').dataset.tp = pid; applyTop();
     if (x.av === 'img') avImg(pid, x.avv, 'l').then(function (img) { if (img) paintAv($('usAvatar'), 'img', img); });
+    paintUserActs(pid, x);
     modal('mdUser', true);
+  }
+
+  /* ---------------- เพื่อน · สถานะออนไลน์ · ท้าแข่ง ----------------
+     ออนไลน์แบบประหยัด: เปิดเกมอยู่จะบันทึกเวลาทุก 2 นาที (เชื่อมต่อสั้น ๆ แล้วตัด) เห็นภายใน 3 นาที = ออนไลน์ เห็นได้เฉพาะเพื่อน
+     amath/seen/{pid} · amath/freq/{ผู้รับ}/{ผู้ขอ} · amath/friends/{pid}/{pid}
+     amath/chal/{id} = {from, to, fn, tn, at, st, time, room} · amath/mychal/{pid}/{id} */
+  var ONLINE_MS = 3 * 60000, BEAT_MS = 2 * 60000, CH_OPEN = 10 * 60000, CH_LATE = 30 * 60000;
+  var SO = { inReq: {}, chals: {}, friends: {}, seen: {}, info: {}, dueSeen: {}, known: false, beat: null, local: null, frT: null };
+  function netIdle() { DB.sleepSoon(function () { return S.solo || !S.code; }); }
+  function socialStop() {
+    clearInterval(SO.beat); clearInterval(SO.local); clearInterval(SO.frT);
+    SO = { inReq: {}, chals: {}, friends: {}, seen: {}, info: {}, dueSeen: {}, known: false, beat: null, local: null, frT: null };
+    paintSocial();
+  }
+  function socialStart() {
+    socialStop(); if (!ME) return;
+    socialTick();
+    SO.beat = setInterval(socialTick, BEAT_MS);
+    SO.local = setInterval(checkDue, 20000);
+  }
+  function socialTick() {
+    if (!ME || document.hidden) return Promise.resolve();
+    var pid = ME.pid, o = {};
+    o['amath/seen/' + pid] = DB.ts();
+    return DB.update(o).catch(function (e) { console.warn(e); }).then(function () {
+      return Promise.all([DB.get('amath/freq/' + pid), DB.get('amath/mychal/' + pid), DB.get('amath/friends/' + pid)]);
+    }).then(function (r) {
+      if (!ME || ME.pid !== pid) return;
+      var req = r[0] || {}, ids = Object.keys(r[1] || {});
+      if (SO.known) Object.keys(req).forEach(function (k) { if (!SO.inReq[k]) { toast('👥 ' + req[k].n + ' ขอเป็นเพื่อน'); SFX.play('soft'); } });
+      SO.inReq = req; SO.friends = r[2] || {};
+      return Promise.all(ids.map(function (id) { return DB.get('amath/chal/' + id).then(function (c) { return [id, c]; }, function () { return [id, null]; }); }))
+        .then(function (list) {
+          var ch = {};
+          list.forEach(function (x) { if (x[1]) ch[x[0]] = x[1]; });
+          if (SO.known) Object.keys(ch).forEach(function (id) {
+            var c = ch[id], old = SO.chals[id];
+            if (!old && c.to === pid && c.st === 'pending') { toast('⚔️ ' + c.fn + ' ท้าแข่งกับคุณ'); SFX.play('soft'); }
+            if (old && old.st === 'pending' && c.st === 'accepted' && c.from === pid) toast('⚔️ ' + c.tn + ' ตอบรับคำท้าแล้ว');
+            if (old && old.st === 'pending' && c.st === 'declined' && c.from === pid) toast(c.tn + ' ปฏิเสธคำท้า');
+          });
+          SO.chals = ch; SO.known = true;
+          paintSocial(); checkDue();
+        });
+    }).catch(function (e) { console.warn(e); }).then(netIdle);
+  }
+  function chalOther(c) { var me = ME && ME.pid; return c.from === me ? { pid: c.to, n: c.tn } : { pid: c.from, n: c.fn }; }
+  function chalState(c, now) {
+    now = now || DB.now();
+    if (c.st === 'accepted' && now >= c.at - CH_OPEN && now <= c.at + CH_LATE) return 'due';
+    if ((c.st === 'accepted' || c.st === 'pending') && now > c.at + CH_LATE) return 'expired';
+    return c.st;
+  }
+  function fmtWhen(at) {
+    try { return new Date(at).toLocaleString('th-TH', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + ' น.'; }
+    catch (e) { return new Date(at).toString(); }
+  }
+  function timeTextOf(t) {
+    t = t || {};
+    return t.mode === 'total' ? 'เวลารวมคนละ ' + clampMin(t.min) + ' นาที' : 'เวลาต่อตา ' + Math.round((t.sec || 180) / 60) + ' นาที';
+  }
+  function badgeCount() {
+    var n = Object.keys(SO.inReq).length;
+    Object.keys(SO.chals).forEach(function (id) { var c = SO.chals[id], s = chalState(c); if ((s === 'pending' && c.to === (ME && ME.pid)) || s === 'due') n++; });
+    return n;
+  }
+  function paintSocial() {
+    var n = ME ? badgeCount() : 0;
+    $('btnFriends').classList.toggle('hidden', !ME);
+    $('frBadge').textContent = n; $('frBadge').classList.toggle('hidden', !n);
+    /* ป้ายบนหน้าแรกเมื่อถึงเวลานัดแข่ง */
+    var due = ME ? Object.keys(SO.chals).filter(function (id) { return chalState(SO.chals[id]) === 'due'; }) : [];
+    var b = $('chalBanner');
+    b.classList.toggle('hidden', !due.length);
+    if (due.length) {
+      b.innerHTML = due.map(function (id) {
+        var c = SO.chals[id], o = chalOther(c), started = DB.now() >= c.at;
+        return '<div class="cb-row"><span class="cb-ic">⚔️</span><span class="cb-tx"><b>นัดแข่งกับ ' + esc(o.n) + '</b><small>' + esc(fmtWhen(c.at)) + ' · ' + esc(timeTextOf(c.time)) + (started ? ' · ถึงเวลาแล้ว' : ' · เข้าห้องรอได้เลย') + '</small></span>' +
+          '<button class="btn primary small" data-enter="' + esc(id) + '">เข้าห้องแข่ง</button></div>';
+      }).join('');
+    }
+    if (!$('mdFriends').classList.contains('hidden')) renderFriends();
+  }
+  function checkDue() {
+    if (!ME) return;
+    var changed = false;
+    Object.keys(SO.chals).forEach(function (id) {
+      var c = SO.chals[id];
+      if (chalState(c) === 'due' && !SO.dueSeen[id]) {
+        SO.dueSeen[id] = true; changed = true;
+        toast('⚔️ ถึงเวลานัดแข่งกับ ' + chalOther(c).n + ' แล้ว'); SFX.play('turn');
+      }
+    });
+    paintSocial();
+  }
+  /* ข้อมูลเพื่อน (ชื่อ Level รูป) จากตารางอันดับ และเวลาออนไลน์ล่าสุด */
+  function loadFriendInfo() {
+    var ids = Object.keys(SO.friends);
+    return Promise.all(ids.map(function (pid) {
+      return Promise.all([DB.get('amath/ranks/' + pid), DB.get('amath/seen/' + pid)]).then(function (r) {
+        if (r[0]) { r[0].id = pid; SO.info[pid] = r[0]; }
+        SO.seen[pid] = r[1] || 0;
+      }, function () { });
+    }));
+  }
+  function onlineText(pid) {
+    var t = SO.seen[pid], now = DB.now();
+    if (t && now - t <= ONLINE_MS) return { on: true, text: 'ออนไลน์' };
+    if (!t) return { on: false, text: 'ออฟไลน์' };
+    var m = Math.round((now - t) / 60000);
+    return { on: false, text: 'ออฟไลน์ · ' + (m < 60 ? m + ' นาทีที่แล้ว' : m < 1440 ? Math.round(m / 60) + ' ชั่วโมงที่แล้ว' : Math.round(m / 1440) + ' วันที่แล้ว') };
+  }
+  function miniAv(pid, info) {
+    var av = info && info.av || 'p:0', p = preset(av);
+    return '<span class="avatar pav' + topCls(pid) + '" data-fav="' + esc(pid) + '" data-tp="' + esc(pid) + '" style="background:linear-gradient(140deg,' + p[1] + ',' + p[2] + ')">' + p[0] + '</span>';
+  }
+  function paintFriendAvatars(box) {
+    Array.prototype.forEach.call(box.querySelectorAll('[data-fav]'), function (el) {
+      var x = SO.info[el.dataset.fav];
+      if (x && x.av === 'img') avImg(el.dataset.fav, x.avv, 's').then(function (img) { if (img) paintAv(el, 'img', img); });
+    });
+  }
+  function openFriends() {
+    if (!ME) return;
+    $('frMsg').textContent = ''; renderFriends(); modal('mdFriends', true);
+    socialTick().then(loadFriendInfo).then(function () { renderFriends(); netIdle(); });
+    clearInterval(SO.frT);
+    SO.frT = setInterval(function () {
+      if ($('mdFriends').classList.contains('hidden')) { clearInterval(SO.frT); return; }
+      loadFriendInfo().then(function () { renderFriends(); netIdle(); });
+    }, 30000);
+  }
+  function renderFriends() {
+    if (!ME) return;
+    var me = ME.pid, h = '', now = DB.now();
+    var reqs = Object.keys(SO.inReq);
+    if (reqs.length) {
+      h += '<h4>คำขอเป็นเพื่อน (' + reqs.length + ')</h4><ul class="fr-list">' + reqs.map(function (pid) {
+        return '<li>' + miniAv(pid, SO.info[pid]) + '<span class="fr-nm"><b>' + esc(SO.inReq[pid].n) + '</b><small>ขอเป็นเพื่อนกับคุณ</small></span>' +
+          '<span class="fr-act"><button class="btn primary small" data-fa="accept" data-p="' + esc(pid) + '">ตอบรับ</button><button class="btn ghost small" data-fa="decline" data-p="' + esc(pid) + '">ปฏิเสธ</button></span></li>';
+      }).join('') + '</ul>';
+    }
+    var ids = Object.keys(SO.chals).sort(function (a, b) { return SO.chals[a].at - SO.chals[b].at; });
+    if (ids.length) {
+      h += '<h4>คำท้าแข่ง</h4><ul class="fr-list">' + ids.map(function (id) {
+        var c = SO.chals[id], o = chalOther(c), st = chalState(c, now), mine = c.from === me, sub = esc(fmtWhen(c.at)) + ' · ' + esc(timeTextOf(c.time)), act = '', head;
+        if (st === 'pending' && !mine) { head = esc(o.n) + ' ท้าแข่งกับคุณ'; act = '<button class="btn primary small" data-fa="cAccept" data-c="' + id + '">ตอบรับ</button><button class="btn ghost small" data-fa="cDecline" data-c="' + id + '">ปฏิเสธ</button>'; }
+        else if (st === 'pending') { head = 'รอ ' + esc(o.n) + ' ตอบรับคำท้า'; act = '<button class="btn ghost small" data-fa="cCancel" data-c="' + id + '">ยกเลิก</button>'; }
+        else if (st === 'due') { head = 'นัดแข่งกับ ' + esc(o.n) + ' · ถึงเวลาแล้ว'; act = '<button class="btn primary small" data-enter="' + id + '">เข้าห้องแข่ง</button>'; }
+        else if (st === 'accepted') { head = 'นัดแข่งกับ ' + esc(o.n); sub += ' · เข้าห้องได้ 10 นาทีก่อนเวลานัด'; act = '<button class="btn ghost small" data-fa="cCancel" data-c="' + id + '">ยกเลิกนัด</button>'; }
+        else {
+          head = { declined: (mine ? esc(o.n) + ' ปฏิเสธคำท้า' : 'คุณปฏิเสธคำท้าของ ' + esc(o.n)), cancelled: 'ยกเลิกนัดกับ ' + esc(o.n) + ' แล้ว', done: 'แข่งกับ ' + esc(o.n) + ' แล้ว', expired: 'คำท้ากับ ' + esc(o.n) + ' หมดเวลา' }[st] || esc(o.n);
+          act = '<button class="btn ghost small" data-fa="cHide" data-c="' + id + '">ซ่อน</button>';
+        }
+        return '<li class="st-' + st + '">' + miniAv(o.pid, SO.info[o.pid]) + '<span class="fr-nm"><b>' + head + '</b><small>' + sub + '</small></span><span class="fr-act">' + act + '</span></li>';
+      }).join('') + '</ul>';
+    }
+    var fr = Object.keys(SO.friends).sort(function (a, b) {
+      var oa = onlineText(a).on, ob = onlineText(b).on;
+      if (oa !== ob) return oa ? -1 : 1;
+      return ((SO.info[b] || {}).xp || 0) - ((SO.info[a] || {}).xp || 0);
+    });
+    h += '<h4>เพื่อน (' + fr.length + ')</h4>';
+    h += fr.length ? '<ul class="fr-list">' + fr.map(function (pid) {
+      var x = SO.info[pid] || {}, on = onlineText(pid), L = A.levelOf(x.xp || 0);
+      return '<li data-p="' + esc(pid) + '">' + miniAv(pid, x) + '<span class="fr-nm"><b>' + esc(x.n || '…') + ' <span class="lvb ' + lvTier(L) + '">Lv ' + L + '</span></b>' +
+        '<small class="' + (on.on ? 'on' : 'off') + '"><i class="odot"></i>' + esc(on.text) + '</small></span>' +
+        '<span class="fr-act"><button class="btn primary small" data-fa="chal" data-p="' + esc(pid) + '">⚔️ ท้าแข่ง</button><button class="btn ghost small" data-fa="unfriend" data-p="' + esc(pid) + '" title="ลบเพื่อน">✕</button></span></li>';
+    }).join('') + '</ul>' : '<p class="hint">ยังไม่มีเพื่อน · ค้นหาด้วยชื่อผู้ใช้ด้านบน หรือแตะชื่อในตารางอันดับแล้วกด ขอเป็นเพื่อน</p>';
+    $('frBody').innerHTML = h;
+    paintFriendAvatars($('frBody'));
+  }
+
+  /* ----- การกระทำ: เพื่อน ----- */
+  function soRun(p, ok) {
+    return p.then(function (r) { if (ok) toast(ok); return socialTick().then(function () { return r; }); })
+      .catch(function (e) { toast((e && e.msg) || accErr(e), true); });
+  }
+  function sendReq(pid, name) {
+    if (!ME || pid === ME.pid) return Promise.resolve();
+    if (SO.inReq[pid]) return acceptReq(pid);
+    return soRun(DB.set('amath/freq/' + pid + '/' + ME.pid, { n: ME.name, at: DB.ts() }), 'ส่งคำขอเป็นเพื่อนถึง ' + (name || '') + ' แล้ว');
+  }
+  function cancelReq(pid) { return soRun(DB.set('amath/freq/' + pid + '/' + ME.pid, null), 'ยกเลิกคำขอแล้ว'); }
+  function acceptReq(pid) {
+    var o = {}; o['amath/friends/' + ME.pid + '/' + pid] = true; o['amath/friends/' + pid + '/' + ME.pid] = true; o['amath/freq/' + ME.pid + '/' + pid] = null;
+    var n = SO.inReq[pid] && SO.inReq[pid].n;
+    return soRun(DB.update(o), 'เป็นเพื่อนกับ ' + (n || '') + ' แล้ว').then(function () { return loadFriendInfo(); }).then(paintSocial);
+  }
+  function declineReq(pid) { return soRun(DB.set('amath/freq/' + ME.pid + '/' + pid, null), 'ปฏิเสธคำขอแล้ว'); }
+  function unfriend(pid) {
+    var n = (SO.info[pid] || {}).n || 'เพื่อนคนนี้';
+    confirmBox('ลบเพื่อน?', 'ลบ ' + n + ' ออกจากรายชื่อเพื่อน (ขอเป็นเพื่อนใหม่ได้ภายหลัง)', function () {
+      var o = {}; o['amath/friends/' + ME.pid + '/' + pid] = null; o['amath/friends/' + pid + '/' + ME.pid] = null;
+      soRun(DB.update(o), 'ลบเพื่อนแล้ว');
+    });
+  }
+
+  /* ----- ท้าแข่ง ----- */
+  function pad2(n) { return ('0' + n).slice(-2); }
+  function openChal(pid) {
+    var x = SO.info[pid] || {};
+    if (!SO.friends[pid]) { toast('ท้าแข่งได้เฉพาะเพื่อน', true); return; }
+    S.chalTo = { pid: pid, n: x.n || '' };
+    var d = new Date(Date.now() + 30 * 60000); d.setMinutes(Math.ceil(d.getMinutes() / 15) * 15, 0, 0);
+    $('chName').textContent = x.n || '';
+    $('chDate').value = d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+    $('chTime').value = pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+    $('chMode').value = 'turn'; $('chTurn').value = '180'; $('chTotal').value = 22; $('chOver').value = 'penalty';
+    $('chTurnWrap').classList.remove('hidden'); $('chTotalWrap').classList.add('hidden');
+    $('chMsg').textContent = '';
+    modal('mdChal', true);
+  }
+  function sendChal() {
+    var t = S.chalTo; if (!t || !ME) return;
+    var dv = $('chDate').value, tv = $('chTime').value;
+    if (!dv || !tv) { $('chMsg').textContent = 'กรุณาเลือกวันและเวลานัด'; return; }
+    var p = dv.split('-'), q = tv.split(':'), at = new Date(+p[0], +p[1] - 1, +p[2], +q[0], +q[1]).getTime();
+    if (!(at > 0)) { $('chMsg').textContent = 'วันหรือเวลาไม่ถูกต้อง'; return; }
+    if (at < Date.now() - 5 * 60000) { $('chMsg').textContent = 'เวลานัดผ่านไปแล้ว เลือกเวลาใหม่'; return; }
+    if (at > Date.now() + 30 * 86400000) { $('chMsg').textContent = 'นัดล่วงหน้าได้ไม่เกิน 30 วัน'; return; }
+    var time = $('chMode').value === 'total' ? { mode: 'total', min: clampMin($('chTotal').value), over: $('chOver').value === 'skip' ? 'skip' : 'penalty' } : { mode: 'turn', sec: +$('chTurn').value || 180 };
+    var id = 'c' + Date.now().toString(36) + rnd(4, 'abcdefghijkmnpqrstuvwxyz23456789'), o = {};
+    o['amath/chal/' + id] = { from: ME.pid, to: t.pid, fn: ME.name, tn: t.n, at: at, st: 'pending', time: time };
+    o['amath/mychal/' + ME.pid + '/' + id] = true; o['amath/mychal/' + t.pid + '/' + id] = true;
+    $('chGo').disabled = true;
+    soRun(DB.update(o), 'ส่งคำท้าถึง ' + t.n + ' แล้ว').then(function () { $('chGo').disabled = false; modal('mdChal', false); });
+  }
+  function setChal(id, st, msg) {
+    var c = SO.chals[id]; if (!c) return;
+    if (st === 'accepted' && chalState(c) === 'expired') { toast('คำท้านี้หมดเวลาแล้ว', true); return; }
+    soRun(DB.set('amath/chal/' + id + '/st', st), msg);
+  }
+  function hideChal(id) { soRun(DB.set('amath/mychal/' + ME.pid + '/' + id, null)); }
+  function pickCode(tries) {
+    tries = tries || 0;
+    if (tries > 10) return Promise.reject({ msg: 'หารหัสห้องว่างไม่ได้ ลองใหม่อีกครั้ง' });
+    var code = String(1000 + Math.floor(Math.random() * 9000));
+    return DB.get('amath/rooms/' + code + '/meta').then(function (m) { return m ? pickCode(tries + 1) : code; });
+  }
+  /* เข้าห้องแข่ง: ใครกดก่อนเป็นคนเปิดห้อง (จองรหัสห้องไว้ในคำท้า) อีกคนเข้าห้องเดิม */
+  function enterChal(id) {
+    if (!ME) return;
+    if (S.code) { toast('ออกจากห้องปัจจุบันก่อน', true); return; }
+    modal('mdFriends', false);
+    S.solo = false; homeMsg('กำลังเปิดห้องแข่ง…');
+    DB.get('amath/chal/' + id).then(function (c) {
+      if (!c || (c.st !== 'accepted' && c.st !== 'done')) throw { msg: 'คำท้านี้ไม่ได้อยู่ในสถานะนัดแข่ง' };
+      SO.chals[id] = c;
+      if (c.room) { $('inCode').value = c.room; joinRoom(c.room); return; }
+      if (chalState(c) !== 'due') throw { msg: 'ยังไม่ถึงเวลาเปิดห้อง (เปิดได้ 10 นาทีก่อนเวลานัด)' };
+      return liveGate().then(function (ok) { if (ok) return openChalRoom(id, c); else homeMsg(''); });
+    }).catch(function (e) { homeMsg(''); toast((e && e.msg) || accErr(e), true); });
+  }
+  function openChalRoom(id, c) {
+      return pickCode().then(function (code) {
+        return DB.tx('amath/chal/' + id + '/room', function (v) { return v || code; }).then(function (r) {
+          var room = r.val;
+          if (room !== code) { $('inCode').value = room; joinRoom(room); return; }
+          var now = DB.now(), pl = {}, t = c.time || {};
+          pl[S.uid] = meEntry(ME.name, now);
+          var meta = { host: S.uid, status: 'lobby', createdAt: now, timeLimit: t.mode === 'turn' ? (t.sec || 180) : 180, assist: true, chal: id, chalA: c.from, chalB: c.to, chalN: c.fn + ' กับ ' + c.tn };
+          if (t.mode === 'total') { meta.timeMode = 'total'; meta.totalMin = clampMin(t.min); meta.overMode = t.over === 'skip' ? 'skip' : 'penalty'; }
+          return DB.tx('amath/rooms/' + code, function (cur) { if (cur) return; return { meta: meta, players: pl }; }).then(function (r2) {
+            homeMsg('');
+            if (r2.committed && r2.val && r2.val.meta && r2.val.meta.host === S.uid) { localStorage.setItem('amath_name', ME.name); enter(code); }
+            else joinRoom(code);
+          });
+        });
+      }).catch(function (e) { homeMsg(''); toast((e && e.msg) || accErr(e), true); });
+  }
+  /* จบเกมในห้องท้าแข่ง: บันทึกว่าแข่งแล้ว */
+  function chalDone() {
+    var m = S.room && S.room.meta; if (!m || !m.chal || S.watch || !ME) return;
+    DB.set('amath/chal/' + m.chal + '/st', 'done').catch(function () { });
+  }
+
+  /* ----- ปุ่มบนการ์ดโปรไฟล์ผู้เล่น ----- */
+  function paintUserActs(pid, x) {
+    var box = $('usActs'), on = $('usOn');
+    on.classList.add('hidden'); box.innerHTML = ''; S.usPid = pid; S.usName = x && x.n;
+    if (!ME) { box.innerHTML = '<button class="btn ghost small" data-ua="join">สมัครสมาชิกเพื่อเพิ่มเพื่อน</button>'; return; }
+    if (pid === ME.pid) return;
+    box.innerHTML = '<span class="hint">กำลังโหลด…</span>';
+    Promise.all([DB.get('amath/friends/' + ME.pid + '/' + pid), DB.get('amath/freq/' + ME.pid + '/' + pid), DB.get('amath/freq/' + pid + '/' + ME.pid)]).then(function (r) {
+      if (S.usPid !== pid) return;
+      if (r[0]) {
+        SO.friends[pid] = true; if (x) SO.info[pid] = x;
+        box.innerHTML = '<span class="chip ok">✓ เป็นเพื่อนกันแล้ว</span><button class="btn primary small" data-ua="chal">⚔️ ท้าแข่ง</button>';
+        DB.get('amath/seen/' + pid).then(function (t) {
+          SO.seen[pid] = t || 0; var o = onlineText(pid);
+          on.innerHTML = '<span class="' + (o.on ? 'on' : 'off') + '"><i class="odot"></i>' + esc(o.text) + '</span>'; on.classList.remove('hidden');
+        }, function () { }).then(netIdle);
+      } else if (r[1]) {
+        SO.inReq[pid] = r[1];
+        box.innerHTML = '<button class="btn primary small" data-ua="accept">✓ ตอบรับเป็นเพื่อน</button><button class="btn ghost small" data-ua="decline">ปฏิเสธ</button>';
+      } else if (r[2]) {
+        box.innerHTML = '<span class="chip">ส่งคำขอแล้ว</span><button class="btn ghost small" data-ua="cancel">ยกเลิกคำขอ</button>';
+      } else box.innerHTML = '<button class="btn primary small" data-ua="add">➕ ขอเป็นเพื่อน</button>';
+      netIdle();
+    }, function (e) { box.innerHTML = '<span class="msg">' + esc(accErr(e)) + '</span>'; });
+  }
+  function bindSocial() {
+    $('btnFriends').onclick = openFriends;
+    $('frClose').onclick = function () { modal('mdFriends', false); clearInterval(SO.frT); netIdle(); };
+    $('frFind').onclick = function () {
+      var n = cleanName($('frName').value);
+      if (!n) { $('frMsg').textContent = 'พิมพ์ชื่อผู้ใช้ที่ต้องการค้นหา'; return; }
+      $('frMsg').textContent = 'กำลังค้นหา…';
+      DB.get('amath/names/' + nkey(n)).then(function (x) {
+        if (!x) { $('frMsg').textContent = 'ไม่พบชื่อผู้ใช้ "' + n + '"'; return; }
+        $('frMsg').textContent = ''; openUser(x.p);
+      }, function (e) { $('frMsg').textContent = accErr(e); }).then(netIdle);
+    };
+    $('frName').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('frFind').click(); });
+    $('frBody').onclick = function (e) {
+      var b = e.target.closest('button'), li = e.target.closest('li[data-p]');
+      if (!b) { if (li) openUser(li.dataset.p); return; }
+      var en = b.dataset.enter; if (en) { enterChal(en); return; }
+      var a = b.dataset.fa, p = b.dataset.p, c = b.dataset.c;
+      if (a === 'accept') acceptReq(p);
+      else if (a === 'decline') declineReq(p);
+      else if (a === 'unfriend') unfriend(p);
+      else if (a === 'chal') openChal(p);
+      else if (a === 'cAccept') setChal(c, 'accepted', 'ตอบรับคำท้าแล้ว');
+      else if (a === 'cDecline') setChal(c, 'declined', 'ปฏิเสธคำท้าแล้ว');
+      else if (a === 'cCancel') confirmBox('ยกเลิกนัดแข่ง?', 'อีกฝ่ายจะเห็นว่าคำท้านี้ถูกยกเลิก', function () { setChal(c, 'cancelled', 'ยกเลิกแล้ว'); });
+      else if (a === 'cHide') hideChal(c);
+    };
+    $('chalBanner').onclick = function (e) { var b = e.target.closest('[data-enter]'); if (b) enterChal(b.dataset.enter); };
+    $('chMode').onchange = function () { var t = $('chMode').value === 'total'; $('chTurnWrap').classList.toggle('hidden', t); $('chTotalWrap').classList.toggle('hidden', !t); };
+    $('chGo').onclick = sendChal;
+    $('chCancel').onclick = function () { modal('mdChal', false); };
+    $('usActs').onclick = function (e) {
+      var b = e.target.closest('[data-ua]'); if (!b) return;
+      var a = b.dataset.ua, pid = S.usPid, done = function () { if (S.usPid === pid) paintUserActs(pid, SO.info[pid] || { n: S.usName }); };
+      if (a === 'join') { modal('mdUser', false); modal('mdRank', false); if (!S.code) openAuth('signup'); else toast('กลับหน้าแรกแล้วกด สมัครสมาชิก', true); }
+      else if (a === 'add') sendReq(pid, S.usName).then(done);
+      else if (a === 'cancel') cancelReq(pid).then(done);
+      else if (a === 'accept') acceptReq(pid).then(done);
+      else if (a === 'decline') declineReq(pid).then(done);
+      else if (a === 'chal') { modal('mdUser', false); if (!SO.info[pid]) SO.info[pid] = { n: S.usName }; openChal(pid); }
+    };
+    /* แตะชื่อสมาชิกในห้องรอ / ระหว่างเกม เพื่อดูโปรไฟล์และขอเป็นเพื่อน */
+    ['lbPlayers', 'gPlayers'].forEach(function (id) {
+      $(id).addEventListener('click', function (e) {
+        if (e.target.closest('button')) return;
+        var el = e.target.closest('[data-u]'); if (!el || !S.room || !S.room.players) return;
+        var p = S.room.players[el.dataset.u]; if (p && p.pid) openUser(p.pid);
+      });
+    });
+    document.addEventListener('visibilitychange', function () { if (!document.hidden && ME) socialTick(); });
   }
 
   /* ---------------- กติกา ---------------- */
@@ -2123,7 +2568,7 @@
       try { navigator.clipboard.writeText(c).then(function () { toast('คัดลอกรหัสห้อง ' + c + ' แล้ว'); }, function () { toast('รหัสห้อง ' + c); }); } catch (e) { toast('รหัสห้อง ' + c); }
     };
     $('inName').addEventListener('input', function () { if (!ME) $('meAvatar').textContent = initial(myName() || '?'); });
-    bindAccount();
+    bindAccount(); bindSocial();
     $('inCode').addEventListener('input', function () { this.value = this.value.replace(/\D/g, '').slice(0, 4); });
     document.addEventListener('pointerdown', function (e) {
       var b = e.target.closest('.btn, .action-card'); if (!b || b.disabled) return;
@@ -2186,21 +2631,59 @@
     setInterval(tick, 500);
   }
 
+  /* ---------------- ติดตั้งเป็นแอป (PWA) และใช้งานตอนไม่มีอินเทอร์เน็ต ---------------- */
+  var installEvt = null;
+  function isStandalone() { try { return window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true; } catch (e) { return false; } }
+  function paintInstall() { $('btnInstall').classList.toggle('hidden', isStandalone()); }
+  function installSteps() {
+    var ua = navigator.userAgent || '', ios = /iphone|ipad|ipod/i.test(ua) || (/macintosh/i.test(ua) && navigator.maxTouchPoints > 1), android = /android/i.test(ua);
+    var st = ios ? ['เปิดเว็บนี้ด้วย Safari', 'แตะปุ่ม แชร์ (สี่เหลี่ยมมีลูกศรชี้ขึ้น) ที่แถบด้านล่างหรือด้านบน', 'เลื่อนลงแล้วแตะ "เพิ่มไปยังหน้าจอโฮม" (Add to Home Screen)', 'แตะ "เพิ่ม" แล้วเปิด A-MATH จากไอคอนบนหน้าจอ']
+      : android ? ['เปิดเว็บนี้ด้วย Chrome', 'แตะเมนู ⋮ มุมขวาบน', 'แตะ "ติดตั้งแอป" หรือ "เพิ่มลงในหน้าจอหลัก"', 'แตะ "ติดตั้ง" แล้วเปิด A-MATH จากไอคอนบนหน้าจอ']
+      : ['เปิดเว็บนี้ด้วย Chrome หรือ Microsoft Edge', 'คลิกไอคอนติดตั้ง (จอที่มีลูกศรชี้ลง) ท้ายช่องที่อยู่เว็บ หรือเมนู ⋮ → "ติดตั้ง A-MATH"', 'คลิก "ติดตั้ง" แล้วเปิดจากไอคอนบนเดสก์ท็อปหรือเมนู Start'];
+    $('inSteps').innerHTML = st.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('');
+  }
+  function bindInstall() {
+    window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); installEvt = e; paintInstall(); });
+    window.addEventListener('appinstalled', function () { installEvt = null; paintInstall(); toast('ติดตั้ง A-MATH ลงเครื่องแล้ว'); });
+    $('btnInstall').onclick = function () {
+      if (installEvt) {
+        var ev = installEvt; installEvt = null;
+        ev.prompt(); (ev.userChoice || Promise.resolve()).then(function () { paintInstall(); });
+        return;
+      }
+      installSteps(); modal('mdInstall', true);
+    };
+    $('inClose').onclick = function () { modal('mdInstall', false); };
+    paintInstall();
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+      navigator.serviceWorker.register('sw.js').catch(function (e) { console.warn('sw', e); });
+    }
+    /* ไม่มีอินเทอร์เน็ต: บอกให้รู้ว่ายังเล่นกับบอทได้ */
+    function net() {
+      if (DB.local) return;
+      var off = navigator.onLine === false;
+      $('modeBadge').textContent = '📴 ไม่มีอินเทอร์เน็ต · เล่นกับบอทได้ (ห้องออนไลน์ ตารางอันดับ และเพื่อน ใช้ได้เมื่อมีเน็ต)';
+      $('modeBadge').classList.toggle('hidden', !off);
+      if (off) homeMsg('');
+    }
+    window.addEventListener('online', net); window.addEventListener('offline', net); net();
+  }
+
   /* ---------------- เริ่มต้น ---------------- */
   function init() {
-    bind(); buildRulesTable();
+    bind(); buildRulesTable(); applyOpts(null); bindInstall();
     updLoad(); load3D();
     $('inName').value = localStorage.getItem('amath_name') || '';
     $('meAvatar').textContent = initial(myName() || '?');
     showStats();
     if (DB.local) { $('modeBadge').textContent = 'โหมดทดลองในเครื่อง (ยังไม่ได้ใส่ค่าเชื่อมต่อ Firebase)'; $('modeBadge').classList.remove('hidden'); }
     show('scrHome');
-    homeMsg('กำลังเชื่อมต่อ…');
+    homeMsg(navigator.onLine === false && !DB.local ? '' : 'กำลังเชื่อมต่อ…');
     DB.ready().then(function (uid) {
       S.uid = uid; homeMsg('');
       return accBoot();
     }).then(function () {
-      if (!localStorage.getItem('amath_room') && !/[?&](org|watch)=/.test(location.search)) loadTop10(true);
+      if (!localStorage.getItem('amath_room') && !/[?&](org|watch)=/.test(location.search)) loadTop10(true); else loadTop3();
       var qs = new URLSearchParams(location.search), qo = qs.get('org'), qw = qs.get('watch');
       loadAccess().then(function () { if (!S.code) DB.sleepSoon(function () { return !S.code; }); });
       /* ลิงก์จากหน้าผู้ดูแล: index.html?org=รหัส (คุมเกม) หรือ ?watch=รหัส (เข้าชม) — แต่ละแท็บจำห้องของตัวเอง */

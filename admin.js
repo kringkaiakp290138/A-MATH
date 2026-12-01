@@ -102,14 +102,62 @@
   var started = false;
   function startMain() {
     $('mkName').value = $('mkName').value || localStorage.getItem('amath_name') || '';
-    loadConfig(); refresh();
-    if (!started) { started = true; setInterval(function () { if (!$('admMain').classList.contains('hidden') && !document.hidden) refresh(); }, 20000); }
+    loadConfig(); refresh(); loadLive();
+    if (!started) { started = true; setInterval(function () { if (!$('admMain').classList.contains('hidden') && !document.hidden) { refresh(); loadLive(); } }, 20000); }
   }
   function loadConfig() {
     DB.get('amath/config').then(function (c) {
       var on = !!(c && c.allowCreate);
       if (!c && DB.local) on = true;
       $('cfAllow').checked = on; cfText(on);
+      $('lmMax').value = clampLive(c && c.maxLive);
+      OPTS.roles = (c && c.roles) || JSON.parse(JSON.stringify(DEF_OPTS.roles));
+      OPTS.statuses = (c && c.statuses) || JSON.parse(JSON.stringify(DEF_OPTS.statuses));
+      renderOpts();
+    });
+  }
+  /* ----- จำกัดผู้เล่นออนไลน์ ----- */
+  function clampLive(v) { v = Math.round(+v || 85); return Math.max(10, Math.min(100, v)); }
+  function loadLive() { return DB.get('amath/live').then(function (v) { $('lmNow').textContent = Object.keys(v || {}).length; }, function () { }); }
+  function saveLive() {
+    var v = Math.round(+$('lmMax').value);
+    if (!(v >= 10 && v <= 100)) { toast('กรอกจำนวน 10–100 คน', true); return; }
+    DB.set('amath/config/maxLive', v).then(function () { toast('ตั้งจำกัดผู้เล่นออนไลน์ ' + v + ' คนแล้ว'); }, function (e) { toast('บันทึกไม่สำเร็จ: ' + (e.message || e), true); });
+  }
+  /* ----- ตัวเลือกตำแหน่ง / สถานภาพ ในโปรไฟล์สมาชิก ----- */
+  var DEF_OPTS = {
+    roles: { teacher: { label: 'ครู', o: 1 }, student: { label: 'นักเรียน/นักศึกษา', o: 2 }, general: { label: 'บุคคลทั่วไป', o: 3 } },
+    statuses: { single: { label: 'โสด', o: 1 }, married: { label: 'แต่งงานแล้ว', o: 2 } }
+  };
+  var OPTS = { roles: null, statuses: null };
+  function optKeys(o) { return Object.keys(o || {}).sort(function (a, b) { return (o[a].o || 0) - (o[b].o || 0); }); }
+  function renderOpts() {
+    [['roles', 'opRoles'], ['statuses', 'opSts']].forEach(function (x) {
+      var o = OPTS[x[0]] || {};
+      $(x[1]).innerHTML = optKeys(o).map(function (k) { return '<span class="op-chip">' + esc(o[k].label) + '<button type="button" data-kind="' + x[0] + '" data-k="' + esc(k) + '" title="ลบ">✕</button></span>'; }).join('') ||
+        '<span class="hint">ยังไม่มีตัวเลือก</span>';
+    });
+  }
+  function saveOpts(kind, next, msg) {
+    return DB.set('amath/config/' + kind, next).then(function () { OPTS[kind] = next; renderOpts(); toast(msg); }, function (e) { toast('บันทึกไม่สำเร็จ: ' + (e.message || e), true); });
+  }
+  function addOpt(kind, input) {
+    var label = $(input).value.trim().replace(/\s+/g, ' ');
+    if (!label) { toast('พิมพ์ชื่อตัวเลือกก่อน', true); return; }
+    if (label.length > 30) { toast('ยาวได้ไม่เกิน 30 ตัวอักษร', true); return; }
+    var o = OPTS[kind] || {}, dup = Object.keys(o).some(function (k) { return o[k].label === label; });
+    if (dup || (kind === 'statuses' && label === 'ไม่ระบุ')) { toast('มีตัวเลือกนี้อยู่แล้ว', true); return; }
+    var next = JSON.parse(JSON.stringify(o)), max = 0;
+    Object.keys(next).forEach(function (k) { max = Math.max(max, next[k].o || 0); });
+    next['x' + Date.now().toString(36)] = { label: label, o: max + 1 };
+    saveOpts(kind, next, 'เพิ่ม "' + label + '" แล้ว').then(function () { $(input).value = ''; });
+  }
+  function delOpt(kind, key, btn) {
+    var o = OPTS[kind] || {};
+    if (kind === 'roles' && Object.keys(o).length <= 1) { toast('ต้องมีตำแหน่งอย่างน้อย 1 ตัวเลือก', true); return; }
+    armOrRun(btn, '✕', function () {
+      var next = JSON.parse(JSON.stringify(o)), label = (o[key] || {}).label; delete next[key];
+      saveOpts(kind, next, 'ลบ "' + label + '" แล้ว');
     });
   }
   function cfText(on) {
@@ -216,7 +264,15 @@
   $('clGo').onclick = claim;
   $('cfAllow').onchange = setAllow;
   $('mkGo').onclick = createRoom;
-  $('stRefresh').onclick = refresh;
+  $('stRefresh').onclick = function () { refresh(); loadLive(); };
+  $('lmSave').onclick = saveLive;
+  $('opRoleAdd').onclick = function () { addOpt('roles', 'opRoleNew'); };
+  $('opStAdd').onclick = function () { addOpt('statuses', 'opStNew'); };
+  $('opRoleNew').addEventListener('keydown', function (e) { if (e.key === 'Enter') addOpt('roles', 'opRoleNew'); });
+  $('opStNew').addEventListener('keydown', function (e) { if (e.key === 'Enter') addOpt('statuses', 'opStNew'); });
+  [$('opRoles'), $('opSts')].forEach(function (box) {
+    box.addEventListener('click', function (e) { var b = e.target.closest('[data-k]'); if (b) delOpt(b.dataset.kind, b.dataset.k, b); });
+  });
   $('rmList').addEventListener('click', function (e) {
     var b = e.target.closest('[data-del]'); if (!b) return;
     armOrRun(b, 'ลบ', function () { delRooms([b.dataset.del]); });
