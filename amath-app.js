@@ -875,7 +875,7 @@
     else {
       var k = (gm.racks[S.uid] || [])[d.i];
       g = document.createElement('div'); g.className = 'rtile' + (k === '?' ? ' blank' : '') + (A.show(d.f).length > 1 ? ' dual' : '');
-      g.innerHTML = esc(A.show(d.f)) + (A.PTS[k] ? '<span class="p">' + A.PTS[k] + '</span>' : '');
+      g.innerHTML = esc(A.show(d.f)) + (A.PTS[k] != null ? '<span class="p">' + A.PTS[k] + '</span>' : '');
     }
     var w = Math.max(44, (document.querySelector('#rack .rtile') || {}).offsetWidth || 52);
     g.className += ' ghost'; g.style.width = w + 'px'; g.style.height = w + 'px';
@@ -1017,7 +1017,7 @@
     else if (t.k === '+/-' || t.k === '×/÷') cls += ' dualset';
     var pts = A.PTS[t.k];
     return '<div class="' + cls + '"><span class="f' + (f.length > 1 ? ' two' : '') + '">' + esc(f) + '</span>' +
-      (pts ? '<span class="p">' + pts + '</span>' : '') + '</div>';
+      (pts != null ? '<span class="p">' + pts + '</span>' : '') + '</div>';
   }
   function cellLabel(pr) { return pr === 'S' ? '★' : pr === 'R' || pr === 'B' ? '×3' : pr === 'Y' || pr === 'O' ? '×2' : ''; }
 
@@ -1367,7 +1367,7 @@
       if (S.exMode && S.exSel[i]) cls += ' ex';
       var st = '';
       if (S.fresh && S.fresh[i] && S.freshAt) { var dl = S.freshAt - Date.now() + (i - Math.min.apply(null, Object.keys(S.fresh).map(Number))) * 140; if (dl > -600) { cls += ' fresh'; st = ' style="animation-delay:' + Math.max(0, dl) + 'ms"'; } }
-      h += '<div class="' + cls + '" data-i="' + i + '"' + st + '>' + esc(A.label(k)) + (A.PTS[k] ? '<span class="p">' + A.PTS[k] + '</span>' : '') + '</div>';
+      h += '<div class="' + cls + '" data-i="' + i + '"' + st + '>' + esc(A.label(k)) + (A.PTS[k] != null ? '<span class="p">' + A.PTS[k] + '</span>' : '') + '</div>';
     }
     $('rack').innerHTML = h;
   }
