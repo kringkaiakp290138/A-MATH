@@ -102,6 +102,13 @@
         </section>
 
         <section class="card">
+          <div class="cardh"><span class="ci c3">🧹</span>ล้างข้อมูลเก่าอัตโนมัติ</div>
+          <p class="hint left">ระบบล้างให้เองวันละครั้งเมื่อครูเปิดหน้านี้: ห้องที่จบแล้วเกิน 7 วัน · ห้องที่ค้างไม่จบเกิน 2 วัน · คำท้าที่จบหรือหมดเวลาเกิน 7 วัน · คำขอเป็นเพื่อนที่ค้างเกิน 30 วัน · รายการออนไลน์ที่ค้างเกิน 1 วัน · โจทย์ประจำวันที่เก่ากว่า 30 วัน</p>
+          <p id="cnLast" class="cn-last"></p>
+          <button id="cnRun" class="btn ghost small">🧹 ล้างตอนนี้</button>
+        </section>
+
+        <section class="card">
           <div class="cardh"><span class="ci c3">📊</span>การใช้งาน Firebase</div>
           <div class="meter"><div class="mh"><span>พื้นที่ข้อมูลห้อง</span><b id="stSize">0 KB / 1 GB</b></div><div class="mbar"><i id="stSizeBar"></i></div></div>
           <p class="hint left">Firebase แบบฟรีรับการเชื่อมต่อพร้อมกันได้ 100 (มือถือ 1 เครื่องหรือแท็บ 1 แท็บ = 1) บอทไม่นับ นักเรียนที่ฝึกกับบอทหรืออยู่หน้าแรกไม่นับ</p>
@@ -117,6 +124,43 @@
         <div id="rmList" class="adm-list"></div>
       </section>
     </div>
+
+    <section class="card adm-members">
+      <div class="cardh"><span class="ci">👥</span>สมาชิก <span id="mbCount" class="pill">0</span>
+        <span class="spacer"></span>
+        <input id="mbFind" class="mb-find" placeholder="ค้นหาชื่อสมาชิก" autocomplete="off">
+        <button id="mbRefresh" class="btn ghost small">↻ โหลดใหม่</button>
+      </div>
+      <div id="mbList" class="adm-list mb-list"></div>
+      <button id="mbMore" class="btn link hidden">แสดงเพิ่ม</button>
+    </section>
+
+    <section class="card adm-tour">
+      <div class="cardh"><span class="ci">🏅</span>ทัวร์นาเมนต์
+        <span class="spacer"></span>
+        <button id="toRefresh" class="btn ghost small">↻ โหลดใหม่</button>
+        <button id="toNew" class="btn primary small">＋ สร้างทัวร์นาเมนต์</button>
+      </div>
+      <div id="toForm" class="to-form hidden">
+        <label class="fld">ชื่อทัวร์นาเมนต์<input id="toName" maxlength="40" placeholder="เช่น A-MATH ม.ต้น ภาคเรียนที่ 2"></label>
+        <div class="row2">
+          <label class="fld">รูปแบบ<select id="toFmt"><option value="swiss">สวิส (แนะนำ)</option><option value="ko">แพ้คัดออก</option><option value="rr">พบกันหมด</option></select></label>
+          <label class="fld">ระดับ<select id="toLv"><option value="secondary">มัธยมศึกษา</option><option value="primary">ประถมศึกษา</option></select></label>
+        </div>
+        <div class="row2">
+          <label id="toRoundsWrap" class="fld">จำนวนรอบ (สวิส)<input id="toRounds" type="number" min="1" max="15" value="4"></label>
+          <label class="fld">เวลา<select id="toTime"><option value="t180">ต่อตา 3 นาที</option><option value="t120">ต่อตา 2 นาที</option><option value="t300">ต่อตา 5 นาที</option><option value="total">เวลารวมทั้งเกม</option></select></label>
+        </div>
+        <div class="row2">
+          <label id="toTotalWrap" class="fld hidden">เวลารวมต่อคน (นาที)<input id="toTotal" type="number" min="5" max="120" value="22"></label>
+          <label class="fld">เปิดห้องได้ภายใน (นาทีหลังเริ่มรอบ)<input id="toWin" type="number" min="10" max="1440" value="60"></label>
+        </div>
+        <p class="hint left">สวิส: ทุกคนได้แข่งทุกรอบ จับคู่คนที่คะแนนใกล้กัน ไม่เจอคนเดิมซ้ำ · แพ้คัดออก: แพ้แล้วออก · พบกันหมด: ทุกคนเจอกันครบ<br>ตัดสินอันดับ: คะแนน (ชนะ 1 เสมอ 0.5) → ผลต่างคะแนน (จำกัดเกมละ ประถม 150 / มัธยม 250) → คะแนนรวม</p>
+        <div class="row"><button id="toCreate" class="btn primary">สร้าง</button><button id="toCancel" class="btn ghost">ยกเลิก</button></div>
+      </div>
+      <div id="toList" class="to-list"></div>
+      <div id="toView" class="to-view hidden"></div>
+    </section>
   </div>
 </div>
 
@@ -126,6 +170,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <script src="firebase-config.js"></script>
+<script src="amath-tour.js"></script>
 <script src="admin.js"></script>
 </body>
 </html>

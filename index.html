@@ -77,6 +77,11 @@
         </div>
       </div>
 
+      <div class="evt-row stagger" style="--i:5">
+        <button id="btnDaily" class="evt-card daily"><span class="ic">🧩</span><span class="tx"><b>โจทย์ประจำวัน</b><small>ลงสมการเดียวให้ได้คะแนนสูงสุด · ทุกคนได้โจทย์เดียวกัน</small></span></button>
+        <button id="btnTour" class="evt-card tour"><span class="ic">🏅</span><span class="tx"><b>ทัวร์นาเมนต์</b><small>สมัครด้วยรหัส ดูตารางคู่ และผลการแข่งขัน</small></span></button>
+      </div>
+
       <div class="card stats stagger" style="--i:5">
         <div class="stat"><span class="n" id="stGames">0</span><span class="l">เกมที่เล่น</span></div>
         <div class="stat"><span class="n" id="stWins">0</span><span class="l">ชนะ</span></div>
@@ -97,6 +102,7 @@
         <div class="foot-btns">
           <button id="btnRank" class="btn ghost">🏆 อันดับผู้เล่น</button>
           <button id="btnRulesHome" class="btn ghost">📖 อ่านกติกา</button>
+          <button id="btnReplays" class="btn ghost">🎬 เกมย้อนหลัง</button>
           <a id="lnkAdmin" class="btn ghost" href="admin.html">🔐 สำหรับครู (ผู้ดูแล)</a>
           <button id="btnInstall" class="btn ghost">📲 ติดตั้งแอป</button>
         </div>
@@ -563,7 +569,72 @@
     <ol id="enRank" class="rank"></ol>
     <p id="enXp" class="en-xp hidden"></p>
     <button id="enHome" class="btn primary big">กลับหน้าแรก</button>
+    <button id="enReplay" class="btn ghost">🎬 ดูย้อนหลัง + ทบทวนตาที่ดีกว่า</button>
     <button id="enBoard" class="btn link">ดูกระดาน</button>
+  </div>
+</div>
+
+<!-- ทัวร์นาเมนต์ -->
+<div id="mdTour" class="modal hidden">
+  <div class="mbox tall tv">
+    <h3>🏅 ทัวร์นาเมนต์</h3>
+    <div id="tvHome">
+      <div class="tv-join">
+        <input id="tvCode" class="tv-code" maxlength="6" placeholder="รหัส 6 ตัวจากครู" autocomplete="off" autocapitalize="characters">
+        <button id="tvJoin" class="btn primary">สมัครแข่ง</button>
+      </div>
+      <p id="tvMsg" class="msg"></p>
+      <div id="tvList" class="tv-list"></div>
+    </div>
+    <div id="tvView" class="hidden">
+      <div class="tv-nav"><button id="tvBack" class="btn link">← ทัวร์นาเมนต์ของฉัน</button><button id="tvRefresh" class="btn ghost small">↻ อัปเดต</button></div>
+      <div id="tvBody"></div>
+    </div>
+    <button id="tvClose" class="btn link">ปิด</button>
+  </div>
+</div>
+
+<!-- โจทย์ประจำวัน -->
+<div id="mdDaily" class="modal hidden">
+  <div class="mbox tall dy">
+    <h3>🧩 โจทย์ประจำวัน</h3>
+    <p id="dyDate" class="hint"></p>
+    <div id="dyTabs" class="seg"><button data-lv="secondary" class="on">มัธยมศึกษา</button><button data-lv="primary">ประถมศึกษา</button></div>
+    <div id="dyMine" class="dy-mine"></div>
+    <button id="dyStart" class="btn primary big">เริ่มทำโจทย์</button>
+    <p id="dyMsg" class="msg"></p>
+    <h4 class="dy-h">อันดับวันนี้</h4>
+    <ol id="dyList" class="rk-list dy-list"></ol>
+    <p class="hint">คะแนนเท่ากัน คนที่ส่งก่อนอยู่อันดับสูงกว่า · โจทย์ใหม่ทุกวันเวลา 00:00 น.</p>
+    <button id="dyClose" class="btn link">ปิด</button>
+  </div>
+</div>
+
+<!-- เกมย้อนหลัง + ทบทวน -->
+<div id="mdReplay" class="modal hidden">
+  <div class="mbox tall rp">
+    <h3 id="rpTitle">🎬 เกมย้อนหลัง</h3>
+    <div id="rpPick" class="rp-pick"></div>
+    <div id="rpView" class="hidden">
+      <div id="rpScores" class="rp-scores"></div>
+      <div id="rpBoard" class="rp-board"></div>
+      <p id="rpStep" class="rp-step"></p>
+      <div id="rpCtl" class="rp-ctl">
+        <button class="btn ghost small" data-rp="first" title="ตาแรก">⏮</button>
+        <button class="btn ghost small" data-rp="prev" title="ย้อน">◀</button>
+        <button id="rpPlayBtn" class="btn primary small" data-rp="play" title="เล่นอัตโนมัติ">▶</button>
+        <button class="btn ghost small" data-rp="next" title="ถัดไป">▶|</button>
+        <button class="btn ghost small" data-rp="last" title="ตาสุดท้าย">⏭</button>
+      </div>
+      <input id="rpSlider" class="rp-slider" type="range" min="0" max="0" value="0" aria-label="เลือกตา">
+      <div class="rp-review">
+        <div class="rp-rvh"><b>🔍 ทบทวน</b><select id="rpWho"></select><button id="rpAnalyze" class="btn primary small">วิเคราะห์ตาที่ดีกว่า</button></div>
+        <p id="rpRvMsg" class="hint left"></p>
+        <ol id="rpRvList" class="rp-rv-list"></ol>
+      </div>
+      <button id="rpBack" class="btn link">← เลือกเกมอื่น</button>
+    </div>
+    <button id="rpClose" class="btn link">ปิด</button>
   </div>
 </div>
 
@@ -603,6 +674,7 @@
 <script src="firebase-config.js"></script>
 <script src="amath-rules.js"></script>
 <script src="amath-bot.js"></script>
+<script src="amath-tour.js"></script>
 <script src="amath-app.js"></script>
 </body>
 </html>

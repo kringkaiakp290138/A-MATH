@@ -1,8 +1,8 @@
 /* A-MATH — ตัวช่วยให้ติดตั้งเป็นแอปและเปิดได้ตอนไม่มีอินเทอร์เน็ต (เล่นกับบอท)
    ไฟล์ของเกม: ดึงจากเน็ตก่อนเสมอ (อัปเดตทันทีเมื่อแก้ไฟล์บน GitHub) ถ้าไม่มีเน็ตจึงใช้ที่เก็บไว้ในเครื่อง
    ฟอนต์และ Firebase SDK: ใช้ที่เก็บไว้ก่อน (เวอร์ชันคงที่ ไม่เปลี่ยน) */
-var CACHE = 'amath-v1';
-var CORE = ['./', './index.html', './amath.css', './amath-app.js', './amath-rules.js', './amath-bot.js', './amath-bot-worker.js', './amath-3d.js',
+var CACHE = 'amath-v2';
+var CORE = ['./', './index.html', './amath.css', './amath-app.js', './amath-rules.js', './amath-bot.js', './amath-bot-worker.js', './amath-tour.js', './amath-3d.js',
   './firebase-config.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png', './favicon-64.png'];
 var CDN = ['https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js', 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js',
   'https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js'];

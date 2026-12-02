@@ -550,7 +550,7 @@
     var gm0 = S.room && S.room.game, playing = !!(S.room && S.room.meta && S.room.meta.status === 'playing' && gm0 && !gm0.over && !(gm0.gone && gm0.gone[S.uid]));
     stopPresence(playing && !S.watch && !S.solo);
     leaveSub(); S.code = null; S.room = null; S.watch = false; S.selfOff = null; S.forfeitTry = null;
-    document.body.classList.remove('watching');
+    document.body.classList.remove('watching'); document.body.classList.remove('puzzle');
     if (clear) { localStorage.removeItem('amath_room'); localStorage.removeItem('amath_solo'); localStorage.removeItem('amath_watch'); localStorage.removeItem('amath_org'); }
     S.org = false; closeChat(); updateChatUI();
     DB.sleepSoon(function () { return !S.code; });
@@ -624,7 +624,7 @@
     var room = S.room, isHost = (!S.watch || S.org) && room.meta.host === S.uid, ids = sortedPlayers(room);
     $('lbOrg').classList.toggle('hidden', !room.meta.organizer);
     if (room.meta.organizer) $('lbOrg').textContent = '🎖 ผู้คุมเกม: ' + (room.meta.hostName || '') + (S.org ? ' (ฉัน)' : '');
-    if (room.meta.chal) { $('lbOrg').classList.remove('hidden'); $('lbOrg').textContent = '⚔️ ห้องท้าแข่ง: ' + (room.meta.chalN || ''); }
+    if (room.meta.chal) { $('lbOrg').classList.remove('hidden'); $('lbOrg').textContent = room.meta.tour ? '🏅 ' + (room.meta.chalN || '') : '⚔️ ห้องท้าแข่ง: ' + (room.meta.chalN || ''); }
     $('lbCode').textContent = S.code;
     var key = JSON.stringify([ids, room.players, room.meta.host, isHost]);
     if (S.lobbyKey !== key) {
@@ -652,7 +652,7 @@
     $('lbTimeMode').value = tmode;
     $('lbTurnWrap').classList.toggle('hidden', tmode !== 'turn');
     $('lbTotalWrap').classList.toggle('hidden', tmode !== 'total');
-    if (document.activeElement !== $('lbTotal')) $('lbTotal').value = String(clampMin(room.meta.totalMin));
+    if (document.activeElement !== $('lbTotal')) $('lbTotal').value = String(clampMin(room.meta.totalMin, room.meta.level));
     $('lbOver').value = room.meta.overMode === 'skip' ? 'skip' : 'penalty';
     $('lbTimeView').textContent = isHost ? '' : timeText(room.meta);
     $('btnStart').classList.toggle('hidden', !isHost);
@@ -669,14 +669,18 @@
     txOn(rootP() + S.code, function (cur) { cur.meta.timeLimit = v; return cur; });
   }
   /* ---------- รูปแบบการจับเวลา ---------- */
-  function clampMin(v) { v = Math.round(+v || 22); return Math.max(1, Math.min(120, v)); }
+  /* เวลารวมเริ่มต้น: ประถม 20 นาที · มัธยม 22 นาที */
+  function defMin(lv) { return lvOf(lv) === 'primary' ? 20 : 22; }
+  function clampMin(v, lv) { v = Math.round(+v || defMin(lv)); return Math.max(1, Math.min(120, v)); }
+  /* เปลี่ยนระดับแล้ว ถ้าเวลารวมยังเป็นค่าเริ่มต้นของระดับเดิม ให้เปลี่ยนเป็นค่าเริ่มต้นของระดับใหม่ */
+  function swapDefMin(inp, oldLv, newLv) { if (!inp.value || +inp.value === defMin(oldLv)) inp.value = defMin(newLv); }
   function setTimeMeta(k, v) { txOn(rootP() + S.code, function (cur) { cur.meta[k] = v; return cur; }); }
   function timeText(meta) {
-    if (meta.timeMode === 'total') return '⏱ เวลารวมทั้งเกม คนละ ' + clampMin(meta.totalMin) + ' นาที · ' + (meta.overMode === 'skip' ? 'หมดเวลาแล้วข้ามตาอัตโนมัติ' : 'เกินเวลาหักนาทีละ 10 คะแนน');
+    if (meta.timeMode === 'total') return '⏱ เวลารวมทั้งเกม คนละ ' + clampMin(meta.totalMin, meta.level) + ' นาที · ' + (meta.overMode === 'skip' ? 'หมดเวลาแล้วข้ามตาอัตโนมัติ' : 'เกินเวลาหักนาทีละ 10 คะแนน');
     return '⏱ เวลาต่อตา ' + Math.round((meta.timeLimit || 180) / 60) + ' นาที';
   }
   function gameTime(meta) {
-    return meta.timeMode === 'total' ? { mode: 'total', ms: clampMin(meta.totalMin) * 60000, over: meta.overMode === 'skip' ? 'skip' : 'penalty' } : null;
+    return meta.timeMode === 'total' ? { mode: 'total', ms: clampMin(meta.totalMin, meta.level) * 60000, over: meta.overMode === 'skip' ? 'skip' : 'penalty' } : null;
   }
   function fmtClock(ms) {
     var neg = ms < 0, a = Math.abs(ms), s = neg ? Math.floor(a / 1000) : Math.ceil(a / 1000);
@@ -741,13 +745,13 @@
   function openSolo() {
     var name = myName();
     if (!name) { homeMsg('กรุณาพิมพ์ชื่อก่อน'); return; }
-    homeMsg(''); $('bsMsg').textContent = ''; $('bsGameLv').value = lvOf(localStorage.getItem('amath_glv')); modal('mdBot', true);
+    homeMsg(''); $('bsMsg').textContent = ''; $('bsGameLv').value = lvOf(localStorage.getItem('amath_glv')); swapDefMin($('bsTotal'), $('bsGameLv').value === 'primary' ? 'secondary' : 'primary', $('bsGameLv').value); S.bsLv = $('bsGameLv').value; modal('mdBot', true);
   }
   function startSolo() {
     var name = myName();
     localStorage.setItem('amath_name', name);
     var count = +$('bsCount').value, lv = $('bsLevel').value, tl = +$('bsTime').value;
-    var tmeta = { timeMode: $('bsTimeMode').value, totalMin: clampMin($('bsTotal').value), overMode: $('bsOver').value };
+    var tmeta = { timeMode: $('bsTimeMode').value, totalMin: clampMin($('bsTotal').value, $('bsGameLv').value), overMode: $('bsOver').value, level: lvOf($('bsGameLv').value) };
     S.solo = true;
     DB.sleepSoon(function () { return S.solo || !S.code; });
     var now = D().now(), code = String(1000 + Math.floor(Math.random() * 9000));
@@ -901,7 +905,12 @@
   function dropPoint(d, e) { return { x: e.clientX, y: e.clientY - (d.touch ? d.lift : 0) }; }
   function cellAtPoint(x, y) {
     var el = document.elementFromPoint(x, y); if (!el) return null;
-    if (S.use3D) return el.tagName === 'CANVAS' && el.closest('#stage3d') ? window.AMATH3D.cellAt(x, y) : null;
+    /* กระดาน 3 มิติ: ถึงจุดที่ปล่อยมีป้ายสัญลักษณ์ ปุ่มขยาย หรือป้ายบอกตาบังอยู่ ก็ยังวางลงช่องใต้นิ้วได้ */
+    if (S.use3D) {
+      var st = $('stage3d').getBoundingClientRect();
+      if (x < st.left || x > st.right || y < st.top || y > st.bottom || !el.closest('#stage')) return null;
+      return window.AMATH3D.cellAt(x, y);
+    }
     var c = el.closest('#board .cell'); return c ? { r: +c.dataset.r, c: +c.dataset.c } : null;
   }
   function rackSlotAt(x, y) {
@@ -1071,6 +1080,8 @@
 
   function renderGame() {
     var gm = game(); if (!gm) return;
+    document.body.classList.toggle('puzzle', !!(S.room && S.room.meta && S.room.meta.puzzle));
+    recTurn(gm);
     var boardReady = buildBoard();
     var rack = gm.racks[S.uid] || [];
     /* แป้นเปลี่ยน → รีเซ็ตการวาง และทำแอนิเมชันเบี้ยใหม่จากถุง */
@@ -1189,13 +1200,427 @@
     if (!S.sized && !$('scrGame').classList.contains('hidden')) { S.sized = true; sizeBoard(); }
     if (gm.over && !S.endShown) {
       S.endShown = true;
-      creditXp(gm, rankList(gm)); chalDone();
-      var delay = (S.lastAnnounce || 0) + 600, code0 = S.code;
-      /* หน้าต่างผลการแข่งขัน: ชนะ = ฉลอง (พลุกระดาษ ถ้วยรางวัล) · แพ้ = ปลอบใจ (เมฆฝน) แทนแท่นอันดับบนกระดานแบบเดิม */
-      setTimeout(function () { if (S.room && S.code === code0) showEnd(gm); }, delay + 300);
+      if (S.room.meta && S.room.meta.puzzle) puzzleDone(gm);
+      else {
+        creditXp(gm, rankList(gm)); chalDone(); tourResult(gm); saveReplay(gm);
+        var delay = (S.lastAnnounce || 0) + 600, code0 = S.code;
+        /* หน้าต่างผลการแข่งขัน: ชนะ = ฉลอง (พลุกระดาษ ถ้วยรางวัล) · แพ้ = ปลอบใจ (เมฆฝน) แทนแท่นอันดับบนกระดานแบบเดิม */
+        setTimeout(function () { if (S.room && S.code === code0) showEnd(gm); }, delay + 300);
+      }
     }
     driveBots(gm);
     tick();
+  }
+
+  /* ---------------- ทัวร์นาเมนต์ฝั่งผู้เล่น (ข้อ 5) ----------------
+     สมัครด้วยรหัส 6 ตัวจากครู (amath/tcode/{รหัส} → amath/tour/{tid}/ent/{pid}) · ดูตารางคะแนน คู่แข่งแต่ละรอบ
+     คู่ของฉันในรอบปัจจุบัน → ปุ่ม "เข้าห้องแข่ง" (ใช้ระบบนัดแข่งเดิม: amath/chal/{tid_รอบ_คู่}) · จบเกมแล้วส่งผลเข้าทัวร์นาเมนต์ */
+  var TOUR = window.AMATHTOUR, TV = { all: {}, id: null };
+  function openTours() { modal('mdTour', true); TV.id = null; $('tvMsg').textContent = ''; loadMyTours(); }
+  function loadMyTours() {
+    $('tvList').innerHTML = '<p class="hint">กำลังโหลด…</p>'; $('tvView').classList.add('hidden'); $('tvHome').classList.remove('hidden');
+    if (!ME) { $('tvList').innerHTML = '<p class="hint">สมัครสมาชิกหรือเข้าสู่ระบบก่อน จึงสมัครแข่งทัวร์นาเมนต์ได้</p>'; return; }
+    DB.get('amath/tour').then(function (v) {
+      TV.all = v || {};
+      var mine = Object.keys(TV.all).filter(function (id) { return (TV.all[id].ent || {})[ME.pid]; }).sort(function (a, b) { return (TV.all[b].at || 0) - (TV.all[a].at || 0); });
+      $('tvList').innerHTML = mine.length ? '<h4>ทัวร์นาเมนต์ของฉัน</h4>' + mine.map(function (id) {
+        var t = TV.all[id], st = t.st === 'done' ? 'จบแล้ว' : t.st === 'run' ? 'กำลังแข่ง รอบที่ ' + t.cur : 'รอเริ่มแข่ง';
+        return '<button class="to-item" data-tv="' + esc(id) + '"><b>' + esc(t.name) + '</b><span class="chip">' + esc(TOUR.FMT[t.fmt] || t.fmt) + '</span><small>' + Object.keys(t.ent || {}).length + ' คน · ' + st + '</small></button>';
+      }).join('') : '<p class="hint">ยังไม่ได้สมัครทัวร์นาเมนต์ · ใส่รหัสจากครูด้านบน</p>';
+      if (TV.id) showTour(TV.id);
+    }, function (e) { $('tvList').innerHTML = '<p class="msg">โหลดไม่ได้: ' + esc(accErr(e)) + '</p>'; });
+  }
+  function joinTour() {
+    if (!ME) { $('tvMsg').textContent = 'สมัครสมาชิกหรือเข้าสู่ระบบก่อน'; return; }
+    var code = String($('tvCode').value || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (code.length !== 6) { $('tvMsg').textContent = 'รหัสทัวร์นาเมนต์มี 6 ตัว'; return; }
+    $('tvMsg').textContent = 'กำลังสมัคร…';
+    DB.get('amath/tcode/' + code).then(function (tid) {
+      if (!tid) throw { msg: 'ไม่พบทัวร์นาเมนต์รหัสนี้' };
+      return DB.get('amath/tour/' + tid).then(function (t) {
+        if (!t) throw { msg: 'ไม่พบทัวร์นาเมนต์รหัสนี้' };
+        if ((t.ent || {})[ME.pid]) { TV.id = tid; return 'already'; }
+        if (t.st !== 'reg' || !t.open) throw { msg: 'ทัวร์นาเมนต์นี้ปิดรับสมัครแล้ว' };
+        return DB.set('amath/tour/' + tid + '/ent/' + ME.pid, { n: ME.name, at: DB.ts(), by: 'self' }).then(function () { TV.id = tid; return 'ok'; });
+      });
+    }).then(function (r) {
+      $('tvCode').value = ''; $('tvMsg').textContent = r === 'already' ? 'คุณอยู่ในทัวร์นาเมนต์นี้แล้ว' : 'สมัครเรียบร้อย รอครูเริ่มรอบแรก';
+      loadMyTours();
+    }).catch(function (e) { $('tvMsg').textContent = (e && e.msg) || accErr(e); });
+  }
+  function showTour(id) {
+    var t = TV.all[id]; if (!t) return;
+    TV.id = id; $('tvHome').classList.add('hidden'); $('tvView').classList.remove('hidden');
+    var st = TOUR.standings(t), champ = TOUR.champion(t), cur = t.cur || 0, me = ME && ME.pid, h = '';
+    h += '<div class="tv-head"><h4>' + esc(t.name) + '</h4><small>' + esc(TOUR.FMT[t.fmt] || t.fmt) + ' · ' + lvText(t.lv) + ' · ' + esc(timeTextOf(t.time, t.lv).replace(lvText(t.lv) + ' · ', '')) + '</small></div>';
+    if (t.st === 'reg') h += '<p class="tv-note">รอครูเริ่มรอบแรก · ตอนนี้มีผู้สมัคร ' + Object.keys(t.ent || {}).length + ' คน' + ((t.ent || {})[me] && t.open ? ' · <button class="btn link danger" data-tva="leave">ถอนตัว</button>' : '') + '</p>';
+    if (t.st === 'done') h += '<p class="tv-note champ">🏆 ผู้ชนะ: <b>' + esc(((t.ent || {})[champ] || {}).n || '-') + '</b></p>';
+    /* คู่ของฉันในรอบปัจจุบัน */
+    if (t.st === 'run' && cur) {
+      var my = TOUR.matches(t, cur).filter(function (m) { return m.a === me || m.b === me; })[0];
+      if (my) {
+        var opp = my.a === me ? my.b : my.a, on = ((t.ent || {})[opp] || {}).n || '?';
+        if (my.bye) h += '<div class="tv-my"><b>รอบที่ ' + cur + ': คุณได้บาย (นับเป็นชนะ)</b><small>รอรอบถัดไป</small></div>';
+        else if (my.res) h += '<div class="tv-my done"><b>รอบที่ ' + cur + ': แข่งกับ ' + esc(on) + ' แล้ว</b><small>' + (TOUR.winner(my) === me ? 'คุณชนะ' : TOUR.winner(my) ? 'คุณแพ้' : 'เสมอ') + ' · รอครูเริ่มรอบถัดไป</small></div>';
+        else h += '<div class="tv-my"><b>รอบที่ ' + cur + ': แข่งกับ ' + esc(on) + '</b><small>เปิดห้องได้ภายใน ' + (t.win || 60) + ' นาทีหลังครูเริ่มรอบ</small><button class="btn primary" data-tventer="' + esc(my.c) + '">⚔️ เข้าห้องแข่ง</button></div>';
+      }
+    }
+    h += '<h5>ตารางคะแนน</h5><div class="to-tablewrap"><table class="to-table"><thead><tr><th>#</th><th>ชื่อ</th><th>ชนะ</th><th>เสมอ</th><th>แพ้</th><th>คะแนน</th><th>ผลต่าง</th></tr></thead><tbody>' +
+      st.map(function (x, i) { return '<tr class="' + (x.pid === me ? 'me ' : '') + (x.pid === champ ? 'champ' : x.out ? 'out' : '') + '"><td>' + (x.pid === champ ? '🏆' : i + 1) + '</td><td>' + esc(x.n) + '</td><td>' + x.w + '</td><td>' + x.d + '</td><td>' + x.l + '</td><td><b>' + x.p + '</b></td><td>' + (x.diff > 0 ? '+' : '') + x.diff + '</td></tr>'; }).join('') + '</tbody></table></div>';
+    for (var r = cur; r >= 1; r--) {
+      h += '<h5>รอบที่ ' + r + '</h5><ul class="tv-ms">' + TOUR.matches(t, r).map(function (m) {
+        var na = esc(((t.ent || {})[m.a] || {}).n || '?'), nb = esc(((t.ent || {})[m.b] || {}).n || '?'), w = TOUR.winner(m), mine = m.a === me || m.b === me ? ' mine' : '';
+        if (m.bye) return '<li class="' + mine + '"><b>' + na + '</b> ได้บาย</li>';
+        return '<li class="' + mine + '"><span class="' + (w === m.a ? 'win' : '') + '">' + na + '</span><span class="sc">' + (m.res ? m.res.a + ' – ' + m.res.b : 'vs') + '</span><span class="' + (w === m.b ? 'win' : '') + '">' + nb + '</span></li>';
+      }).join('') + '</ul>';
+    }
+    $('tvBody').innerHTML = h;
+  }
+  /* จบเกมในห้องทัวร์นาเมนต์: ส่งผลเข้าตาราง (คนแรกที่ส่งถูกบันทึก) */
+  function tourResult(gm) {
+    var m = S.room && S.room.meta; if (!m || !m.tour || !m.tm || S.watch || !ME) return;
+    var pl = S.room.players || {}, ua = null, ub = null;
+    Object.keys(pl).forEach(function (u) { if (pl[u] && pl[u].pid === m.chalA) ua = u; if (pl[u] && pl[u].pid === m.chalB) ub = u; });
+    if (!ua || !ub) return;
+    var gone = gm.gone || {}, res = TOUR.resultOf((gm.scores || {})[ua], (gm.scores || {})[ub], !!gone[ua], !!gone[ub]);
+    DB.tx('amath/tour/' + m.tour + '/rd/r' + m.tr + '/' + m.tm + '/res', function (cur) { return cur ? undefined : res; }).catch(function () { });
+  }
+  function bindTour() {
+    $('btnTour').onclick = openTours;
+    $('tvClose').onclick = function () { modal('mdTour', false); };
+    $('tvJoin').onclick = joinTour;
+    $('tvCode').addEventListener('input', function () { this.value = this.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6); });
+    $('tvCode').addEventListener('keydown', function (e) { if (e.key === 'Enter') joinTour(); });
+    $('tvList').addEventListener('click', function (e) { var b = e.target.closest('[data-tv]'); if (b) showTour(b.dataset.tv); });
+    $('tvBack').onclick = function () { TV.id = null; loadMyTours(); };
+    $('tvRefresh').onclick = function () { loadMyTours(); };
+    $('tvBody').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-tventer]');
+      if (b) { modal('mdTour', false); enterChal(b.dataset.tventer); return; }
+      var l = e.target.closest('[data-tva="leave"]');
+      if (l && TV.id) confirmBox('ถอนตัวจากทัวร์นาเมนต์?', 'สมัครใหม่ได้ด้วยรหัสเดิมถ้ายังเปิดรับสมัคร', function () { DB.set('amath/tour/' + TV.id + '/ent/' + ME.pid, null).then(function () { TV.id = null; loadMyTours(); toast('ถอนตัวแล้ว'); }, function (e2) { toast(accErr(e2), true); }); });
+    });
+  }
+
+  /* ---------------- โจทย์ประจำวัน (ข้อ 8) ----------------
+     ทุกคนได้กระดานและเบี้ยชุดเดียวกันในแต่ละวัน แยกประถม/มัธยม · ลงสมการได้ 1 ครั้ง ให้ได้คะแนนมากที่สุด
+     คนแรกที่เปิดโจทย์ของวันจะสร้างโจทย์แล้วบันทึกไว้ที่ amath/daily/{วันที่}/{ระดับ}/puz คนต่อไปใช้ชุดเดียวกัน
+     สมาชิกส่งคะแนนครั้งแรกขึ้นตารางอันดับของวัน (amath/daily/{วันที่}/{ระดับ}/sc/{pid}) เล่นซ้ำเพื่อฝึกได้แต่ไม่นับ */
+  var DY = { lv: 'secondary', puz: {}, busy: false };
+  function dayKey(t) { var d = new Date(t || Date.now()); return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
+  /* โจทย์ (ใช้ร่วมกันในเครื่อง) กับผลของแต่ละคน (แยกตามบัญชี เพราะหลายคนอาจใช้เครื่องเดียวกัน) */
+  function dyGet(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
+  function dyPut(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
+  function dyWho() { return ME ? ME.pid : 'guest:' + (S.uid || ''); }
+  function dyLocal(d, lv) { var o = dyGet('amath_ddone_' + d + '_' + lv + '_' + dyWho()) || {}; o.puz = dyGet('amath_dpz_' + d + '_' + lv); return o; }
+  function dySetLocal(d, lv, v) { if (v.puz) dyPut('amath_dpz_' + d + '_' + lv, v.puz); if (v.done) dyPut('amath_ddone_' + d + '_' + lv + '_' + dyWho(), { done: v.done }); }
+  /* สร้างโจทย์: จำลองเกม 3–6 ตาด้วยบอท แล้วใช้เบี้ย 8 ตัวถัดไปเป็นโจทย์ (ต้องมีทางลงได้) */
+  function genPuzzle(lv) {
+    function once() {
+      var g = A.newGame(['p', 'q'], 1, lv), turns = 3 + Math.floor(Math.random() * 4), n = 0, fails = 0;
+      function step() {
+        if (n >= turns || fails > 4) return Promise.resolve();
+        var u = g.order[g.turn];
+        return botThink(clone(g), u, 'easy').then(function (r) {
+          if (r && r.type === 'play' && !A.applyPlay(g, u, r.placements, 1).err) n++;
+          else { A.applyPass(g, u, 1); fails++; }
+          g.idle = 0; g.over = null;
+          return step();
+        });
+      }
+      return step().then(function () {
+        if (Object.keys(g.board).length < 6) return null;
+        var u = g.order[g.turn], rack = g.racks[u];
+        while (rack.length < 8 && g.bag.length) rack.push(g.bag.pop());
+        return botThink({ order: [u], turn: 0, board: g.board, racks: g.racks, bag: [], scores: {}, level: lv, log: [], hist: [] }, u, 'review').then(function (r) {
+          if (!r || r.type !== 'play') return null;
+          return { board: g.board, rack: rack.slice(), best: r.score, at: DB.ts() };
+        });
+      });
+    }
+    var tries = 0;
+    function go() { return once().then(function (p) { return p || (++tries < 6 ? go() : null); }); }
+    return go();
+  }
+  function getPuzzle(d, lv) {
+    var path = 'amath/daily/' + d + '/' + lv + '/puz';
+    if (DY.puz[d + lv]) return Promise.resolve(DY.puz[d + lv]);
+    var cached = dyLocal(d, lv); if (cached && cached.puz) { DY.puz[d + lv] = cached.puz; return Promise.resolve(cached.puz); }
+    return DB.get(path).catch(function () { return null; }).then(function (p) {
+      if (p) return p;
+      return genPuzzle(lv).then(function (np) {
+        if (!np) throw { msg: 'สร้างโจทย์ไม่สำเร็จ ลองใหม่อีกครั้ง' };
+        return DB.tx(path, function (cur) { return cur ? undefined : np; }).then(function (r) { return (r && r.val) || np; }, function () { return DB.get(path).then(function (v) { return v || np; }, function () { return np; }); });
+      });
+    }).then(function (p) {
+      p.board = p.board || {}; p.rack = A.arr(p.rack);
+      if (typeof p.at !== 'number') p.at = Date.now();
+      DY.puz[d + lv] = p;
+      var loc = dyLocal(d, lv) || {}; loc.puz = p; dySetLocal(d, lv, loc);
+      return p;
+    });
+  }
+  function openDaily(lv) {
+    DY.lv = lvOf(lv || DY.lv || localStorage.getItem('amath_glv'));
+    modal('mdDaily', true); paintDaily();
+  }
+  function paintDaily() {
+    var d = dayKey(), lv = DY.lv, loc = dyLocal(d, lv) || {};
+    $('dyDate').textContent = new Date().toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    Array.prototype.forEach.call($('dyTabs').children, function (b) { b.classList.toggle('on', b.dataset.lv === lv); });
+    $('dyMine').innerHTML = loc.done
+      ? '<div class="dy-done"><b>✓ ทำแล้ววันนี้: ' + loc.done.s + ' คะแนน</b><span>ลง ' + esc(loc.done.eq || '-') + '</span>' + (loc.puz && loc.puz.best ? '<small>คะแนนสูงสุดที่บอทหาได้ ' + loc.puz.best + ' คะแนน</small>' : '') + '</div>'
+      : '<div class="dy-new">ลงสมการได้ <b>1 ครั้ง</b> ให้ได้คะแนนมากที่สุด · ทุกคนได้กระดานและเบี้ยชุดเดียวกัน</div>';
+    $('dyStart').textContent = loc.done ? 'เล่นซ้ำเพื่อฝึก (ไม่นับคะแนน)' : 'เริ่มทำโจทย์';
+    $('dyMsg').textContent = '';
+    $('dyList').innerHTML = '<li class="rk-empty">กำลังโหลด…</li>';
+    DB.get('amath/daily/' + d + '/' + lv + '/sc').then(function (v) {
+      if (DY.lv !== lv) return;
+      var list = Object.keys(v || {}).map(function (pid) { var x = v[pid] || {}; x.pid = pid; return x; })
+        .sort(function (a, b) { return (b.s || 0) - (a.s || 0) || (a.at || 0) - (b.at || 0); });
+      var mine = ME ? list.map(function (x) { return x.pid; }).indexOf(ME.pid) : -1;
+      /* ส่งคะแนนจากเครื่องอื่นไปแล้ว: ถือว่าทำแล้ว */
+      if (mine >= 0 && !(dyLocal(d, lv) || {}).done) { dySetLocal(d, lv, { done: { s: list[mine].s, eq: list[mine].eq || '', at: list[mine].at } }); paintDaily(); return; }
+      $('dyList').innerHTML = list.length ? list.slice(0, 20).map(function (x, i) {
+        return '<li class="dy-row' + (ME && x.pid === ME.pid ? ' me' : '') + '"><span class="rk-no">' + (i + 1) + '</span><span class="avatar pav" data-tp="' + esc(x.pid) + '"></span><b>' + esc(x.n) + '</b><span class="dy-s">' + (x.s || 0) + '</span></li>';
+      }).join('') + (mine >= 20 ? '<li class="dy-row me"><span class="rk-no">' + (mine + 1) + '</span><span></span><b>' + esc(list[mine].n) + '</b><span class="dy-s">' + list[mine].s + '</span></li>' : '') : '<li class="rk-empty">ยังไม่มีใครส่งคะแนนวันนี้ · เป็นคนแรกเลย!</li>';
+      Array.prototype.forEach.call($('dyList').querySelectorAll('[data-tp]'), function (el) {
+        var pid = el.dataset.tp, r = RK.list.filter(function (q) { return q.pid === pid; })[0];
+        if (r) avImg(pid, r.avv, 's').then(function (img) { paintAv(el, r.av, img); }); else paintAv(el, 'p:' + (pid.charCodeAt(0) % 16), null);
+      });
+      applyTop();
+      if (!ME) $('dyMsg').textContent = 'สมัครสมาชิกหรือเข้าสู่ระบบ เพื่อให้คะแนนขึ้นตารางอันดับ';
+    }, function () { $('dyList').innerHTML = '<li class="rk-empty">ดูอันดับได้เมื่อเชื่อมต่ออินเทอร์เน็ต</li>'; });
+  }
+  function startDaily() {
+    if (DY.busy) return;
+    var name = myName();
+    if (!name) { $('dyMsg').textContent = 'กรุณาพิมพ์ชื่อที่หน้าแรกก่อน'; return; }
+    var d = dayKey(), lv = DY.lv;
+    DY.busy = true; $('dyStart').disabled = true; $('dyMsg').textContent = 'กำลังเตรียมโจทย์ของวันนี้…';
+    getPuzzle(d, lv).then(function (p) {
+      var now = D().now(), code = String(1000 + Math.floor(Math.random() * 9000));
+      S.solo = true; DB.sleepSoon(function () { return S.solo || !S.code; });
+      var g = A.newGame([S.uid], now, lv);
+      g.board = clone(p.board); g.racks[S.uid] = p.rack.slice(); g.scores = {}; g.scores[S.uid] = 0;
+      var players = {}; players[S.uid] = meEntry(name, now);
+      var room = splitInto({ meta: { host: S.uid, status: 'playing', createdAt: now, timeLimit: 1800, solo: true, level: lv, assist: true, puzzle: { d: d, lv: lv, best: p.best || 0 } }, players: players }, g);
+      return D().tx('amath/solo', function () { var o = {}; o[code] = room; return o; }).then(function () { modal('mdDaily', false); enter(code); });
+    }).catch(function (e) { $('dyMsg').textContent = (e && e.msg) || 'เตรียมโจทย์ไม่สำเร็จ (ต้องเชื่อมต่ออินเทอร์เน็ตในครั้งแรกของวัน)'; })
+      .then(function () { DY.busy = false; $('dyStart').disabled = false; });
+  }
+  /* ลงสมการโจทย์แล้ว: บันทึกผล ส่งคะแนน (ครั้งแรกเท่านั้น) แล้วกลับไปหน้าต่างโจทย์ประจำวัน */
+  function puzzleDone(gm) {
+    var pz = S.room.meta.puzzle, last = A.arr(gm.hist).filter(function (h) { return h.u === S.uid && h.t === 'play'; })[0];
+    var s = last ? (last.s || 0) : 0, eq = '';
+    var lg = A.arr(gm.log).filter(function (e) { return e.uid === S.uid && e.type === 'play'; })[0]; if (lg) eq = lg.text;
+    var loc = dyLocal(pz.d, pz.lv) || {}, first = !loc.done && !!last;
+    if (first) { loc.done = { s: s, eq: eq, at: Date.now() }; dySetLocal(pz.d, pz.lv, loc); }
+    var send = first && ME ? DB.tx('amath/daily/' + pz.d + '/' + pz.lv + '/sc/' + ME.pid, function (cur) { return cur ? undefined : { n: ME.name, s: s, eq: String(eq).slice(0, 80), at: DB.ts() }; }).catch(function () { }) : Promise.resolve();
+    var code0 = S.code;
+    setTimeout(function () {
+      send.then(function () {
+        if (S.code !== code0) return;
+        goHome(true); DY.lv = pz.lv; openDaily(pz.lv);
+        toast(last ? (first ? 'ส่งคะแนนแล้ว ' + s + ' คะแนน' : 'ฝึกซ้ำได้ ' + s + ' คะแนน (ไม่นับ)') : 'ยกเลิกโจทย์แล้ว');
+      });
+    }, (S.lastAnnounce || 0) + 1600);
+  }
+  function bindDaily() {
+    $('btnDaily').onclick = function () { openDaily(null); };
+    $('dyClose').onclick = function () { modal('mdDaily', false); };
+    $('dyStart').onclick = startDaily;
+    $('dyTabs').addEventListener('click', function (e) { var b = e.target.closest('[data-lv]'); if (b) { DY.lv = b.dataset.lv; paintDaily(); } });
+  }
+
+  /* ---------------- เกมย้อนหลัง + ทบทวน (ข้อ 7) ----------------
+     เกมบันทึกทุกตาไว้ใน game.hist · เครื่องของผู้เล่นจำเบี้ยในแป้นตอนเริ่มแต่ละตาไว้ (amath_rec)
+     จบเกมแล้วเก็บเป็นเกมย้อนหลังในเครื่อง 15 เกมล่าสุด (amath_replays) แล้วให้บอทวิเคราะห์หาตาที่ได้คะแนนมากกว่า */
+  var REC = null, RP = null, RP_MAX = 15;
+  function recKey() { return (S.solo ? 's' : 'r') + S.code + ':' + ((S.room && S.room.meta && S.room.meta.createdAt) || ''); }
+  function recLoad(k) {
+    if (REC && REC.k === k) return REC;
+    try { REC = JSON.parse(localStorage.getItem('amath_rec')); } catch (e) { REC = null; }
+    if (!REC || REC.k !== k) REC = { k: k, r: {} };
+    return REC;
+  }
+  /* จำเบี้ยในแป้นของคนที่ถึงตา (เฉพาะที่เครื่องนี้มองเห็น) */
+  function recTurn(gm) {
+    if (!gm || gm.over || !S.code || (S.room && S.room.meta && S.room.meta.puzzle)) return;
+    var u = gm.order[gm.turn], rack = (gm.racks || {})[u];
+    if (!rack || !rack.length) return;
+    var R = recLoad(recKey()), i = A.arr(gm.hist).length;
+    if (R.r[i] && R.r[i].u === u) return;
+    R.r[i] = { u: u, k: rack.slice() };
+    try { localStorage.setItem('amath_rec', JSON.stringify(R)); } catch (e) { }
+  }
+  function loadReplays() { try { return JSON.parse(localStorage.getItem('amath_replays')) || []; } catch (e) { return []; } }
+  function saveReplay(gm) {
+    var hist = A.arr(gm.hist);
+    if (!hist.length || !S.room) return null;
+    var k = recKey(), R = recLoad(k), pl = S.room.players || {}, names = {}, bots = {};
+    gm.order.forEach(function (u) { var p = pl[u] || {}; names[u] = p.name || '?'; if (p.bot) bots[u] = 1; });
+    var x = { id: k, at: Date.now(), lv: lvOf(gm.level), solo: !!S.solo, org: !!S.org, me: S.uid, names: names, bots: bots, order: gm.order.slice(), hist: hist, racks: R.r, sc: gm.scores, over: gm.over };
+    var list = loadReplays().filter(function (r) { return r.id !== k; });
+    list.unshift(x);
+    while (list.length > RP_MAX) list.pop();
+    for (var t = 0; t < 4; t++) {
+      try { localStorage.setItem('amath_replays', JSON.stringify(list)); break; } catch (e) { list.pop(); if (!list.length) break; }
+    }
+    try { localStorage.removeItem('amath_rec'); } catch (e) { } REC = null;
+    return x;
+  }
+  /* กระดานหลังแต่ละตา: boards[k] = กระดานหลังจากเล่นไป k ตา */
+  function rpBoards(x) {
+    var b = {}, out = [{}];
+    x.hist.forEach(function (h) {
+      if (h.t === 'play') { b = Object.assign({}, b); A.parseTiles(h.p).forEach(function (q) { b[q.r + '_' + q.c] = { k: q.k, f: q.f }; }); }
+      out.push(b);
+    });
+    return out;
+  }
+  function rpWhat(h, x) {
+    var n = esc(x.names[h.u] || '?');
+    if (h.t === 'play') {
+      var tiles = A.parseTiles(h.p), v = A.validateMove(RP.boards[RP.hist.indexOf(h)] || {}, tiles, x.lv);
+      return n + ' ลง <b>' + esc(v.ok ? v.eqs.map(function (e) { return e.text; }).join('  |  ') : tiles.map(function (q) { return A.show(q.f); }).join(' ')) + '</b> ได้ ' + (h.s || 0) + ' คะแนน';
+    }
+    if (h.t === 'x') return n + ' เปลี่ยนเบี้ย ' + (h.c || '') + ' ตัว';
+    if (h.t === 'timeout') return n + ' หมดเวลา (ข้ามตา)';
+    if (h.t === 'resign') return n + ' ยอมแพ้';
+    if (h.t === 'forfeit') return n + ' ออกจากเกม';
+    return n + ' ผ่าน';
+  }
+  function openReplays(x) {
+    modal('mdReplay', true);
+    if (x) { rpOpen(x); return; }
+    RP = null; $('rpView').classList.add('hidden'); $('rpPick').classList.remove('hidden'); $('rpTitle').textContent = '🎬 เกมย้อนหลัง';
+    var list = loadReplays();
+    $('rpPick').innerHTML = list.length ? '<p class="hint">เก็บไว้ในเครื่องนี้ ' + list.length + ' เกมล่าสุด (สูงสุด ' + RP_MAX + ' เกม)</p><ul class="rp-games">' + list.map(function (r, i) {
+      var who = r.order.map(function (u) { return esc(r.names[u]) + ' ' + ((r.sc || {})[u] || 0); }).join(' · ');
+      return '<li><button class="rp-g" data-i="' + i + '"><b>' + esc(new Date(r.at).toLocaleString('th-TH', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) + '</b>' +
+        '<span>' + who + '</span><small>' + lvText(r.lv) + ' · ' + r.hist.length + ' ตา' + (r.solo ? ' · เล่นกับบอท' : '') + '</small></button></li>';
+    }).join('') + '</ul>' : '<p class="hint">ยังไม่มีเกมย้อนหลัง · เล่นจบ 1 เกมแล้วจะเก็บไว้ให้อัตโนมัติ</p>';
+  }
+  function rpOpen(x) {
+    RP = { x: x, hist: x.hist, boards: rpBoards(x), k: x.hist.length, timer: null, sug: null, rv: {}, busy: false };
+    $('rpPick').classList.add('hidden'); $('rpView').classList.remove('hidden');
+    $('rpTitle').textContent = '🎬 ' + x.order.map(function (u) { return x.names[u]; }).join(' vs ');
+    $('rpSlider').max = x.hist.length; $('rpSlider').value = x.hist.length;
+    /* ผู้เล่นที่วิเคราะห์ได้: ต้องมีเบี้ยในแป้นที่จำไว้ · ปกติวิเคราะห์ของตัวเอง (เล่นกับบอทหรือผู้คุมเกมเลือกคนอื่นได้) */
+    var can = x.order.filter(function (u) { return !x.bots[u] && rpRackOf(u, 0, true) && (u === x.me || x.solo || x.org); });
+    $('rpWho').innerHTML = can.map(function (u) { return '<option value="' + esc(u) + '">' + esc(x.names[u]) + (u === x.me ? ' (ฉัน)' : '') + '</option>'; }).join('');
+    $('rpWho').classList.toggle('hidden', can.length < 2);
+    $('rpAnalyze').disabled = !can.length;
+    $('rpRvMsg').textContent = can.length ? 'ให้บอทระดับยากหาว่าแต่ละตามีทางลงที่ได้คะแนนมากกว่าหรือไม่' : 'เกมนี้ไม่มีข้อมูลเบี้ยในแป้นของคุณ (เช่น เข้าชมอย่างเดียว) จึงดูย้อนหลังได้ แต่วิเคราะห์ไม่ได้';
+    $('rpRvList').innerHTML = '';
+    rpGo(x.hist.length);
+  }
+  /* เบี้ยในแป้นของ u ก่อนตาที่ j (any = มีอย่างน้อย 1 ตาหรือไม่) */
+  function rpRackOf(u, j, any) {
+    var x = RP.x, R = x.racks || {};
+    if (any) return Object.keys(R).some(function (i) { return R[i] && R[i].u === u; });
+    for (var i = j; i >= 0; i--) {
+      if (i < j && x.hist[i] && x.hist[i].u === u) return null;
+      if (R[i] && R[i].u === u) return R[i].k;
+    }
+    return null;
+  }
+  function rpGo(k) {
+    if (!RP) return;
+    k = Math.max(0, Math.min(RP.hist.length, k)); RP.k = k; $('rpSlider').value = k;
+    var x = RP.x, b = RP.boards[k], last = k > 0 ? RP.hist[k - 1] : null, hot = {}, sug = {};
+    if (last && last.t === 'play') A.parseTiles(last.p).forEach(function (q) { hot[q.r + '_' + q.c] = 1; });
+    if (RP.sug && RP.sug.k === k) RP.sug.tiles.forEach(function (q) { sug[q.r + '_' + q.c] = q; });
+    var h = '';
+    for (var r = 0; r < 15; r++) for (var c = 0; c < 15; c++) {
+      var key = r + '_' + c, t = b[key] || sug[key], pr = A.premium(r, c);
+      h += '<div class="rp-c ' + pr + (t ? ' t' : '') + (hot[key] ? ' hot' : '') + (sug[key] ? ' sug' : '') + '">' + (t ? '<span>' + esc(A.show(t.f)) + '</span>' : '') + '</div>';
+    }
+    $('rpBoard').innerHTML = h;
+    /* คะแนนสะสมถึงตานี้ */
+    var sc = {};
+    x.order.forEach(function (u) { sc[u] = 0; });
+    RP.hist.slice(0, k).forEach(function (e) { if (e.t === 'play') sc[e.u] = (sc[e.u] || 0) + (e.s || 0); });
+    var end = k === RP.hist.length && x.over;
+    if (end) x.order.forEach(function (u) { sc[u] = (x.sc || {})[u] || 0; });
+    var nxt = k < RP.hist.length ? RP.hist[k].u : null;
+    $('rpScores').innerHTML = x.order.map(function (u) { return '<span class="rp-sc' + (u === nxt ? ' on' : '') + (u === x.me ? ' me' : '') + '"><b>' + esc(x.names[u]) + '</b>' + sc[u] + '</span>'; }).join('');
+    $('rpStep').innerHTML = (k === 0 ? 'เริ่มเกม · กดถัดไปเพื่อดูทีละตา' : 'ตาที่ ' + k + '/' + RP.hist.length + ' · ' + rpWhat(last, x)) +
+      (end ? '<br><small>จบเกม (คะแนนรวมหลังปรับเบี้ยที่เหลือและเวลา)</small>' : '') +
+      (RP.sug && RP.sug.k === k ? '<br><span class="rp-sugtxt">💡 ตาที่ดีกว่า: ' + esc(RP.sug.text) + ' ได้ ' + RP.sug.score + ' คะแนน (เบี้ยสีเขียว)</span>' : '');
+  }
+  function rpPlay() {
+    if (!RP) return;
+    if (RP.timer) { clearInterval(RP.timer); RP.timer = null; $('rpPlayBtn').textContent = '▶'; return; }
+    if (RP.k >= RP.hist.length) rpGo(0);
+    RP.sug = null; $('rpPlayBtn').textContent = '⏸';
+    RP.timer = setInterval(function () { if (!RP || RP.k >= RP.hist.length) { if (RP) { clearInterval(RP.timer); RP.timer = null; } $('rpPlayBtn').textContent = '▶'; return; } rpGo(RP.k + 1); }, 1100);
+  }
+  function rpStop() { if (RP && RP.timer) { clearInterval(RP.timer); RP.timer = null; $('rpPlayBtn').textContent = '▶'; } }
+  function rpAnalyze() {
+    if (!RP || RP.busy) return;
+    rpStop();
+    var x = RP.x, who = $('rpWho').value || x.me, jobs = [];
+    RP.hist.forEach(function (h, j) { if (h.u === who && (h.t === 'play' || h.t === 'pass' || h.t === 'x' || h.t === 'timeout')) { var rk = rpRackOf(who, j); if (rk) jobs.push({ j: j, h: h, rack: rk }); } });
+    if (!jobs.length) { $('rpRvMsg').textContent = 'ไม่พบตาที่วิเคราะห์ได้'; return; }
+    RP.busy = true; $('rpAnalyze').disabled = true; $('rpRvList').innerHTML = '';
+    var tot = { mine: 0, best: 0, better: 0 }, my = RP;
+    (function next(i) {
+      if (RP !== my) return;
+      if (i >= jobs.length) {
+        RP.busy = false; $('rpAnalyze').disabled = false;
+        var pct = tot.best ? Math.round(tot.mine / tot.best * 100) : 100;
+        $('rpRvMsg').innerHTML = '<b>สรุป:</b> ' + jobs.length + ' ตา · ทำได้ ' + tot.mine + ' คะแนน จากที่ดีที่สุดที่พบ ' + tot.best + ' (' + pct + '%) · มีตาที่ลงได้ดีกว่า ' + tot.better + ' ตา · แตะรายการเพื่อดูบนกระดาน';
+        return;
+      }
+      var J = jobs[i], board = RP.boards[J.j];
+      $('rpRvMsg').textContent = 'กำลังวิเคราะห์ตาที่ ' + (i + 1) + '/' + jobs.length + '…';
+      botThink({ order: [who], turn: 0, board: board, racks: (function () { var o = {}; o[who] = J.rack; return o; })(), bag: [], scores: {}, level: x.lv, log: [], hist: [] }, who, 'review').then(function (res) {
+        if (RP !== my) return;
+        var mine = J.h.t === 'play' ? (J.h.s || 0) : 0, best = mine, txt = '', tiles = null;
+        if (res && res.type === 'play' && res.score > mine) {
+          tiles = res.placements.map(function (p) { return { r: p.r, c: p.c, k: J.rack[p.i], f: p.f }; });
+          var v = A.validateMove(board, tiles, x.lv);
+          if (v.ok) { best = v.score; txt = v.eqs.map(function (e) { return e.text; }).join('  |  '); } else tiles = null;
+        }
+        tot.mine += mine; tot.best += Math.max(best, mine); if (tiles) tot.better++;
+        RP.rv[J.j] = tiles ? { k: J.j, tiles: tiles, text: txt, score: best } : null;
+        var li = document.createElement('li');
+        li.className = 'rp-rv' + (tiles ? ' up' : ' ok'); li.dataset.j = J.j;
+        li.innerHTML = '<span class="rp-n">ตาที่ ' + (J.j + 1) + '</span><span class="rp-m">' + rpWhat(J.h, x).replace(esc(x.names[who]) + ' ', '') + '</span>' +
+          (tiles ? '<span class="rp-b">💡 ดีกว่า: <b>' + esc(txt) + '</b> ได้ ' + best + ' (+' + (best - mine) + ')</span>' : '<span class="rp-b ok">✓ ดีที่สุดเท่าที่บอทหาได้</span>');
+        $('rpRvList').appendChild(li);
+        setTimeout(function () { next(i + 1); }, 30);
+      });
+    })(0);
+  }
+  function bindReplay() {
+    $('btnReplays').onclick = function () { openReplays(null); };
+    $('enReplay').onclick = function () { var x = loadReplays().filter(function (r) { return r.id === recKey(); })[0]; modal('mdEnd', false); openReplays(x || null); S.rpFromEnd = true; };
+    $('rpClose').onclick = function () {
+      rpStop(); RP = null; modal('mdReplay', false);
+      /* เปิดจากหน้าต่างผลการแข่งขัน → ปิดแล้วกลับไปหน้าต่างผลเดิม */
+      if (S.rpFromEnd && S.room && S.room.game && S.room.game.over && !$('scrGame').classList.contains('hidden')) modal('mdEnd', true);
+      S.rpFromEnd = false;
+    };
+    $('btnReplays').addEventListener('click', function () { S.rpFromEnd = false; });
+    $('rpBack').onclick = function () { rpStop(); openReplays(null); };
+    $('rpPick').addEventListener('click', function (e) { var b = e.target.closest('[data-i]'); if (b) rpOpen(loadReplays()[+b.dataset.i]); });
+    $('rpCtl').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-rp]'); if (!b || !RP) return;
+      var a = b.dataset.rp;
+      if (a === 'play') { rpPlay(); return; }
+      rpStop(); RP.sug = null;
+      rpGo(a === 'first' ? 0 : a === 'last' ? RP.hist.length : RP.k + (a === 'next' ? 1 : -1));
+    });
+    $('rpSlider').addEventListener('input', function () { rpStop(); if (RP) { RP.sug = null; rpGo(+this.value); } });
+    $('rpAnalyze').onclick = rpAnalyze;
+    $('rpRvList').addEventListener('click', function (e) {
+      var li = e.target.closest('[data-j]'); if (!li || !RP) return;
+      var j = +li.dataset.j; rpStop(); RP.sug = RP.rv[j] || null; rpGo(j);
+      $('rpBoard').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
   }
 
   /* ---------- ผู้คุมเกม: ดูเบี้ยในมือผู้เล่น (เปิด/ปิดได้ เช่น ปิดก่อนฉายจอ) ---------- */
@@ -1496,12 +1921,14 @@
       return;
     }
     var moveNo = gm.moveNo, pl = S.pending.map(function (p) { return { i: p.i, r: p.r, c: p.c, f: p.f }; });
+    var puz = !!(S.room && S.room.meta && S.room.meta.puzzle);
     S.busy = true; renderGame();
     txGame(S.code, function (cur) {
       var g = A.norm(cur);
       if (g.moveNo !== moveNo) return { __err: 'ตานี้เปลี่ยนไปแล้ว' };
       var r = A.applyPlay(g, S.uid, pl, D().now());
       if (r.err) return { __err: r.err };
+      if (puz) g.over = { reason: 'puzzle', by: S.uid, adj: {} };  /* โจทย์ประจำวัน: ลงได้ครั้งเดียว */
       return g;
     }).then(function (r) { S.busy = false; if (!r.ok) { toast(r.err || 'ลงไม่สำเร็จ', true); SFX.play('error'); } renderGame(); });
   }
@@ -1909,7 +2336,10 @@
     if (!u || u.anon) { paintMe(); return Promise.resolve(); }
     return DB.get('amath/uidp/' + u.uid).then(function (pid) {
       if (!pid) return;
-      return DB.get('amath/mem/' + pid).then(function (m) { if (m && m.own === u.uid) setMe(pid, m); });
+      return DB.get('amath/mem/' + pid).then(function (m) {
+        if (m && m.own === u.uid && m.ban) return guestAgain().then(function () { toast('บัญชีนี้ถูกปิดใช้งาน โปรดติดต่อครู', true); });
+        if (m && m.own === u.uid) setMe(pid, m);
+      });
     }).catch(function (e) { console.warn(e); }).then(paintMe);
   }
 
@@ -1941,6 +2371,7 @@
     }).then(function (uid) {
       return DB.get('amath/mem/' + n.p).then(function (m) {
         if (!m || m.own !== uid) throw { msg: 'บัญชีนี้ใช้งานไม่ได้' };
+        if (m.ban) throw { msg: 'บัญชีนี้ถูกปิดใช้งาน โปรดติดต่อครู' };
         return DB.set('amath/uidp/' + uid, n.p).then(function () { switched(uid); setMe(n.p, m); });
       });
     }).catch(function (e) { var u = DB.authUser(); return (u && !u.anon && !ME ? guestAgain() : Promise.resolve()).then(function () { throw e; }); });
@@ -1952,7 +2383,10 @@
       n = x; if (!n) throw { msg: 'ไม่พบชื่อผู้ใช้นี้' };
       return DB.authSignIn(n.r + MDOM, normCode(code)).catch(function (e) { throw /too-many/.test(e && e.code) ? e : { msg: 'รหัสกู้คืนไม่ถูกต้อง' }; });
     }).then(function () {
-      return DB.set('amath/mem/' + n.p + '/claim', lid);
+      return DB.get('amath/mem/' + n.p + '/ban').catch(function () { return null; });
+    }).then(function (ban) {
+      if (ban) throw { msg: 'บัญชีนี้ถูกปิดใช้งาน โปรดติดต่อครู' };
+      return DB.set('amath/mem/' + n.p + '/claim', lid).catch(function (e) { throw /permission/i.test((e && (e.code || e.message)) || '') ? { msg: 'บัญชีนี้ถูกปิดใช้งาน โปรดติดต่อครู' } : e; });
     }).then(function () {
       return DB.authCreate(lid + MDOM, pw);
     }).then(function (uid) {
@@ -2278,8 +2712,9 @@
   function chalOther(c) { var me = ME && ME.pid; return c.from === me ? { pid: c.to, n: c.tn } : { pid: c.from, n: c.fn }; }
   function chalState(c, now) {
     now = now || DB.now();
-    if (c.st === 'accepted' && now >= c.at - CH_OPEN && now <= c.at + CH_LATE) return 'due';
-    if ((c.st === 'accepted' || c.st === 'pending') && now > c.at + CH_LATE) return 'expired';
+    var late = c.win ? c.win * 60000 : CH_LATE;  /* ทัวร์นาเมนต์: ครูกำหนดเวลาเปิดห้องเอง */
+    if (c.st === 'accepted' && now >= c.at - CH_OPEN && now <= c.at + late) return 'due';
+    if ((c.st === 'accepted' || c.st === 'pending') && now > c.at + late) return 'expired';
     return c.st;
   }
   function fmtWhen(at) {
@@ -2288,7 +2723,7 @@
   }
   function timeTextOf(t, lvl) {
     t = t || {};
-    return (lvl ? lvText(lvl) + ' · ' : '') + (t.mode === 'total' ? 'เวลารวมคนละ ' + clampMin(t.min) + ' นาที' : 'เวลาต่อตา ' + Math.round((t.sec || 180) / 60) + ' นาที');
+    return (lvl ? lvText(lvl) + ' · ' : '') + (t.mode === 'total' ? 'เวลารวมคนละ ' + clampMin(t.min, lvl) + ' นาที' : 'เวลาต่อตา ' + Math.round((t.sec || 180) / 60) + ' นาที');
   }
   function badgeCount() {
     var n = Object.keys(SO.inReq).length;
@@ -2306,7 +2741,7 @@
     if (due.length) {
       b.innerHTML = due.map(function (id) {
         var c = SO.chals[id], o = chalOther(c), started = DB.now() >= c.at;
-        return '<div class="cb-row"><span class="cb-ic">⚔️</span><span class="cb-tx"><b>นัดแข่งกับ ' + esc(o.n) + '</b><small>' + esc(fmtWhen(c.at)) + ' · ' + esc(timeTextOf(c.time, c.lv)) + (started ? ' · ถึงเวลาแล้ว' : ' · เข้าห้องรอได้เลย') + '</small></span>' +
+        return '<div class="cb-row"><span class="cb-ic">' + (c.tour ? '🏅' : '⚔️') + '</span><span class="cb-tx"><b>' + (c.tour ? 'ทัวร์นาเมนต์ รอบที่ ' + c.tr + ' · ' : '') + 'นัดแข่งกับ ' + esc(o.n) + '</b><small>' + esc(fmtWhen(c.at)) + ' · ' + esc(timeTextOf(c.time, c.lv)) + (started ? ' · ถึงเวลาแล้ว' : ' · เข้าห้องรอได้เลย') + '</small></span>' +
           '<button class="btn primary small" data-enter="' + esc(id) + '">เข้าห้องแข่ง</button></div>';
       }).join('');
     }
@@ -2374,11 +2809,11 @@
     var ids = Object.keys(SO.chals).sort(function (a, b) { return SO.chals[a].at - SO.chals[b].at; });
     if (ids.length) {
       h += '<h4>คำท้าแข่ง</h4><ul class="fr-list">' + ids.map(function (id) {
-        var c = SO.chals[id], o = chalOther(c), st = chalState(c, now), mine = c.from === me, sub = esc(fmtWhen(c.at)) + ' · ' + esc(timeTextOf(c.time, c.lv)), act = '', head;
+        var c = SO.chals[id], o = chalOther(c), st = chalState(c, now), mine = c.from === me, sub = (c.tour ? '🏅 ทัวร์นาเมนต์ รอบที่ ' + c.tr + ' · ' : '') + esc(fmtWhen(c.at)) + ' · ' + esc(timeTextOf(c.time, c.lv)), act = '', head;
         if (st === 'pending' && !mine) { head = esc(o.n) + ' ท้าแข่งกับคุณ'; act = '<button class="btn primary small" data-fa="cAccept" data-c="' + id + '">ตอบรับ</button><button class="btn ghost small" data-fa="cDecline" data-c="' + id + '">ปฏิเสธ</button>'; }
         else if (st === 'pending') { head = 'รอ ' + esc(o.n) + ' ตอบรับคำท้า'; act = '<button class="btn ghost small" data-fa="cCancel" data-c="' + id + '">ยกเลิก</button>'; }
         else if (st === 'due') { head = 'นัดแข่งกับ ' + esc(o.n) + ' · ถึงเวลาแล้ว'; act = '<button class="btn primary small" data-enter="' + id + '">เข้าห้องแข่ง</button>'; }
-        else if (st === 'accepted') { head = 'นัดแข่งกับ ' + esc(o.n); sub += ' · เข้าห้องได้ 10 นาทีก่อนเวลานัด'; act = '<button class="btn ghost small" data-fa="cCancel" data-c="' + id + '">ยกเลิกนัด</button>'; }
+        else if (st === 'accepted') { head = 'นัดแข่งกับ ' + esc(o.n); sub += ' · เข้าห้องได้ 10 นาทีก่อนเวลานัด'; act = c.tour ? '' : '<button class="btn ghost small" data-fa="cCancel" data-c="' + id + '">ยกเลิกนัด</button>'; }
         else {
           head = { declined: (mine ? esc(o.n) + ' ปฏิเสธคำท้า' : 'คุณปฏิเสธคำท้าของ ' + esc(o.n)), cancelled: 'ยกเลิกนัดกับ ' + esc(o.n) + ' แล้ว', done: 'แข่งกับ ' + esc(o.n) + ' แล้ว', expired: 'คำท้ากับ ' + esc(o.n) + ' หมดเวลา' }[st] || esc(o.n);
           act = '<button class="btn ghost small" data-fa="cHide" data-c="' + id + '">ซ่อน</button>';
@@ -2437,7 +2872,7 @@
     $('chName').textContent = x.n || '';
     $('chDate').value = d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
     $('chTime').value = pad2(d.getHours()) + ':' + pad2(d.getMinutes());
-    $('chLevel').value = lvOf(localStorage.getItem('amath_glv')); $('chMode').value = 'turn'; $('chTurn').value = '180'; $('chTotal').value = 22; $('chOver').value = 'penalty';
+    $('chLevel').value = lvOf(localStorage.getItem('amath_glv')); $('chMode').value = 'turn'; $('chTurn').value = '180'; $('chTotal').value = defMin($('chLevel').value); S.chLv = $('chLevel').value; $('chOver').value = 'penalty';
     $('chTurnWrap').classList.remove('hidden'); $('chTotalWrap').classList.add('hidden');
     $('chMsg').textContent = '';
     modal('mdChal', true);
@@ -2450,7 +2885,7 @@
     if (!(at > 0)) { $('chMsg').textContent = 'วันหรือเวลาไม่ถูกต้อง'; return; }
     if (at < Date.now() - 5 * 60000) { $('chMsg').textContent = 'เวลานัดผ่านไปแล้ว เลือกเวลาใหม่'; return; }
     if (at > Date.now() + 30 * 86400000) { $('chMsg').textContent = 'นัดล่วงหน้าได้ไม่เกิน 30 วัน'; return; }
-    var time = $('chMode').value === 'total' ? { mode: 'total', min: clampMin($('chTotal').value), over: $('chOver').value === 'skip' ? 'skip' : 'penalty' } : { mode: 'turn', sec: +$('chTurn').value || 180 };
+    var time = $('chMode').value === 'total' ? { mode: 'total', min: clampMin($('chTotal').value, $('chLevel').value), over: $('chOver').value === 'skip' ? 'skip' : 'penalty' } : { mode: 'turn', sec: +$('chTurn').value || 180 };
     var id = 'c' + Date.now().toString(36) + rnd(4, 'abcdefghijkmnpqrstuvwxyz23456789'), o = {};
     o['amath/chal/' + id] = { from: ME.pid, to: t.pid, fn: ME.name, tn: t.n, at: at, st: 'pending', time: time, lv: lvOf($('chLevel').value) };
     o['amath/mychal/' + ME.pid + '/' + id] = true; o['amath/mychal/' + t.pid + '/' + id] = true;
@@ -2491,7 +2926,8 @@
           var now = DB.now(), pl = {}, t = c.time || {};
           pl[S.uid] = meEntry(ME.name, now);
           var meta = { host: S.uid, status: 'lobby', createdAt: now, timeLimit: t.mode === 'turn' ? (t.sec || 180) : 180, assist: true, level: lvOf(c.lv), chal: id, chalA: c.from, chalB: c.to, chalN: c.fn + ' กับ ' + c.tn };
-          if (t.mode === 'total') { meta.timeMode = 'total'; meta.totalMin = clampMin(t.min); meta.overMode = t.over === 'skip' ? 'skip' : 'penalty'; }
+          if (c.tour) { meta.tour = c.tour; meta.tr = c.tr; meta.tm = c.tm; meta.chalN = 'ทัวร์นาเมนต์ รอบที่ ' + c.tr + ': ' + meta.chalN; }
+          if (t.mode === 'total') { meta.timeMode = 'total'; meta.totalMin = clampMin(t.min, c.lv); meta.overMode = t.over === 'skip' ? 'skip' : 'penalty'; }
           return DB.tx('amath/rooms/' + code, function (cur) { if (cur) return; return { meta: meta, players: pl }; }).then(function (r2) {
             homeMsg('');
             if (r2.committed && r2.val && r2.val.meta && r2.val.meta.host === S.uid) { localStorage.setItem('amath_name', ME.name); enter(code); }
@@ -2559,6 +2995,7 @@
       else if (a === 'cHide') hideChal(c);
     };
     $('chalBanner').onclick = function (e) { var b = e.target.closest('[data-enter]'); if (b) enterChal(b.dataset.enter); };
+    $('chLevel').onchange = function () { swapDefMin($('chTotal'), S.chLv, $('chLevel').value); S.chLv = $('chLevel').value; };
     $('chMode').onchange = function () { var t = $('chMode').value === 'total'; $('chTurnWrap').classList.toggle('hidden', t); $('chTotalWrap').classList.toggle('hidden', !t); };
     $('chGo').onclick = sendChal;
     $('chCancel').onclick = function () { modal('mdChal', false); };
@@ -2617,7 +3054,7 @@
       try { navigator.clipboard.writeText(c).then(function () { toast('คัดลอกรหัสห้อง ' + c + ' แล้ว'); }, function () { toast('รหัสห้อง ' + c); }); } catch (e) { toast('รหัสห้อง ' + c); }
     };
     $('inName').addEventListener('input', function () { if (!ME) $('meAvatar').textContent = initial(myName() || '?'); });
-    bindAccount(); bindSocial();
+    bindAccount(); bindSocial(); bindReplay(); bindDaily(); bindTour();
     $('inCode').addEventListener('input', function () { this.value = this.value.replace(/\D/g, '').slice(0, 4); });
     document.addEventListener('pointerdown', function (e) {
       var b = e.target.closest('.btn, .action-card'); if (!b || b.disabled) return;
@@ -2629,7 +3066,15 @@
     $('inCode').addEventListener('keydown', function (e) { if (e.key === 'Enter') joinRoom($('inCode').value); });
     $('btnRulesHome').onclick = openRules;
     $('rlTabs').onclick = function (e) { var b = e.target.closest('[data-lv]'); if (b) buildRulesTable(b.dataset.lv); };
-    $('lbLevel').onchange = function () { setTimeMeta('level', lvOf($('lbLevel').value)); };
+    $('lbLevel').onchange = function () {
+      var v = lvOf($('lbLevel').value);
+      txOn(rootP() + S.code, function (cur) {
+        var old = lvOf(cur.meta.level);
+        if (!cur.meta.totalMin || +cur.meta.totalMin === defMin(old)) cur.meta.totalMin = defMin(v);
+        cur.meta.level = v; return cur;
+      });
+    };
+    $('bsGameLv').onchange = function () { swapDefMin($('bsTotal'), S.bsLv, $('bsGameLv').value); S.bsLv = $('bsGameLv').value; };
     $('rlClose').onclick = function () { modal('mdRules', false); };
     $('lbTime').onchange = setTime;
     $('btnStart').onclick = startGame;
@@ -2645,10 +3090,10 @@
     $('btnOrg').onclick = createOrgRoom;
     $('opShow').onchange = function () { S.orgShow = $('opShow').checked; var g = game(); if (g) renderOrgRacks(g); };
     $('lbTimeMode').onchange = function () { setTimeMeta('timeMode', $('lbTimeMode').value); };
-    $('lbTotal').onchange = function () { var v = clampMin($('lbTotal').value); $('lbTotal').value = v; setTimeMeta('totalMin', v); };
+    $('lbTotal').onchange = function () { var v = clampMin($('lbTotal').value, $('lbLevel').value); $('lbTotal').value = v; setTimeMeta('totalMin', v); };
     $('lbOver').onchange = function () { setTimeMeta('overMode', $('lbOver').value); };
     $('bsTimeMode').onchange = function () { var t = $('bsTimeMode').value === 'total'; $('bsTurnWrap').classList.toggle('hidden', t); $('bsTotalWrap').classList.toggle('hidden', !t); };
-    $('bsTotal').onchange = function () { $('bsTotal').value = clampMin($('bsTotal').value); };
+    $('bsTotal').onchange = function () { $('bsTotal').value = clampMin($('bsTotal').value, $('bsGameLv').value); };
     bindChat();
     bindDrag();
     $('rack').addEventListener('click', function (e) { if (S.suppressClick) return; var t = e.target.closest('.rtile'); if (t && !t.classList.contains('used')) onRackTap(+t.dataset.i); });

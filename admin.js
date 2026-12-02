@@ -28,6 +28,7 @@
       logout: function () { return auth.signOut(); },
       get: function (p) { return db.ref(p).once('value').then(function (s) { return s.val(); }); },
       set: function (p, v) { return db.ref(p).set(v); },
+      update: function (o) { return db.ref().update(o); },
       tx: function (p, fn) { return db.ref(p).transaction(fn, null, false).then(function (r) { return { committed: r.committed, val: r.snapshot.val() }; }); },
       now: function () { return Date.now(); }
     };
@@ -56,6 +57,7 @@
       logout: function () { localStorage.removeItem('amath_admin_local'); use(null); return Promise.resolve(); },
       get: function (p) { return Promise.resolve(getAt(load(), p)); },
       set: function (p, v) { var t = load(); setAt(t, p, v); save(t); return Promise.resolve(); },
+      update: function (o) { var t = load(); Object.keys(o).forEach(function (p) { setAt(t, p, o[p]); }); save(t); return Promise.resolve(); },
       tx: function (p, fn) { var t = load(), cur = getAt(t, p), r = fn(cur); if (r === undefined) return Promise.resolve({ committed: false, val: cur }); setAt(t, p, r); save(t); return Promise.resolve({ committed: true, val: getAt(t, p) }); },
       now: function () { return Date.now(); }
     };
@@ -102,7 +104,7 @@
   var started = false;
   function startMain() {
     $('mkName').value = $('mkName').value || localStorage.getItem('amath_name') || '';
-    loadConfig(); refresh(); loadLive();
+    loadConfig(); refresh(); loadLive(); loadMembers(); loadTours(); setTimeout(function () { cleanOld(false); }, 1500);
     if (!started) { started = true; setInterval(function () { if (!$('admMain').classList.contains('hidden') && !document.hidden) { refresh(); loadLive(); } }, 20000); }
   }
   function loadConfig() {
@@ -256,6 +258,311 @@
       .catch(function (e) { toast('ลบไม่สำเร็จ: ' + (e.message || e), true); refresh(); });
   }
 
+  /* ---------------- สมาชิก: ค้นหา เปลี่ยนชื่อ ลบรูป รีเซ็ต XP ปิด/เปิดใช้งาน ลบบัญชี ---------------- */
+  var MB = { all: [], shown: 50, edit: null }, AVS = ['🦊', '🐼', '🐯', '🐸', '🐙', '🦉', '🐨', '🐵', '🦄', '🐧', '🐢', '🦁', '🐰', '🐶', '🐱', '🐻'];
+  function lvOf(xp) { xp = Math.max(0, +xp || 0); var L = 1; while (L < 99 && 25 * (L + 1) * L <= xp) L++; return L; }
+  function roleText(k) { var o = OPTS.roles || DEF_OPTS.roles; return !k ? '' : (o[k] && o[k].label) || 'ไม่ระบุ'; }
+  function nkey(n) { return String(n || '').trim().replace(/\s+/g, ' ').toLowerCase(); }
+  function loadMembers() {
+    $('mbList').innerHTML = '<p class="hint">กำลังโหลด…</p>';
+    return DB.get('amath/mem').then(function (v) {
+      v = v || {};
+      MB.all = Object.keys(v).map(function (pid) { var m = v[pid] || {}; m.pid = pid; return m; })
+        .sort(function (a, b) { return (b.xp || 0) - (a.xp || 0); });
+      $('mbCount').textContent = MB.all.length; renderMembers();
+    }, function (e) { $('mbList').innerHTML = '<p class="msg">อ่านรายชื่อสมาชิกไม่ได้: ' + esc(e.message || e) + '</p>'; });
+  }
+  function renderMembers() {
+    var q = nkey($('mbFind').value), list = MB.all.filter(function (m) { return !q || nkey(m.name).indexOf(q) >= 0; });
+    var show = list.slice(0, MB.shown);
+    $('mbList').innerHTML = show.length ? show.map(function (m) {
+      var av = String(m.av || 'p:0'), em = AVS[(+av.split(':')[1] || 0) % 16], editing = MB.edit === m.pid;
+      return '<div class="rm mb' + (m.ban ? ' banned' : '') + '" data-p="' + esc(m.pid) + '">' +
+        '<span class="avatar pav mb-av" data-mav="' + (av === 'img' ? esc(m.pid) + '|' + (m.avv || 0) : '') + '">' + (av === 'img' ? '🖼' : em) + '</span>' +
+        '<div class="rm-body">' +
+          (editing ? '<div class="mb-edit"><input class="mb-name" maxlength="16" value="' + esc(m.name) + '"><button class="btn primary small" data-a="saveName">บันทึก</button><button class="btn ghost small" data-a="cancelName">ยกเลิก</button></div>'
+            : '<div class="rm-top"><b>' + esc(m.name) + '</b><span class="chip">Lv ' + lvOf(m.xp) + ' · ' + (m.xp || 0).toLocaleString() + ' XP</span>' + (m.role ? '<small>' + esc(roleText(m.role)) + '</small>' : '') + (m.ban ? '<span class="chip st-ban">ปิดใช้งาน</span>' : '') + '</div>') +
+          '<div class="rm-pl dim">เล่น ' + (m.g || 0) + ' เกม · ชนะ ' + (m.w || 0) + ' · สมัคร ' + (m.at ? new Date(m.at).toLocaleDateString('th-TH') : '-') + '</div>' +
+        '</div>' +
+        '<div class="rm-act">' +
+          '<button class="btn ghost small" data-a="rename">✏️ ชื่อ</button>' +
+          (av === 'img' ? '<button class="btn ghost small" data-a="delPhoto">🖼 ลบรูป</button>' : '') +
+          '<button class="btn ghost small" data-a="resetXp">↺ รีเซ็ต XP</button>' +
+          (m.ban ? '<button class="btn ghost small" data-a="unban">✅ เปิดใช้งาน</button>' : '<button class="btn ghost small danger" data-a="ban">⛔ ปิดใช้งาน</button>') +
+          '<button class="btn ghost small danger" data-a="del">🗑 ลบบัญชี</button>' +
+        '</div></div>';
+    }).join('') : '<p class="hint">' + (q ? 'ไม่พบสมาชิกชื่อนี้' : 'ยังไม่มีสมาชิก') + '</p>';
+    $('mbMore').classList.toggle('hidden', list.length <= MB.shown);
+    /* รูปที่อัปโหลด (โหลดเฉพาะที่แสดงอยู่) */
+    Array.prototype.forEach.call($('mbList').querySelectorAll('[data-mav]'), function (el) {
+      var v = el.dataset.mav; if (!v) return;
+      var pid = v.split('|')[0];
+      DB.get('amath/avatars/' + pid + '/s').then(function (img) { if (img) el.innerHTML = '<img src="' + esc(img) + '" alt="">'; }, function () { });
+    });
+  }
+  function memById(pid) { return MB.all.filter(function (m) { return m.pid === pid; })[0]; }
+  function rankOf(m) {
+    var r = { n: m.name, xp: m.xp || 0, g: m.g || 0, w: m.w || 0, b: m.b || 0, av: m.av || 'p:0', avv: m.avv || 0 };
+    if (m.showRole !== false && m.role) r.r = m.role;
+    if (m.showSt && m.st && m.st !== 'na') r.s = m.st;
+    return r;
+  }
+  function mbSave(o, msg) {
+    return DB.update(o).then(function () { toast(msg); return loadMembers(); }, function (e) { toast('บันทึกไม่สำเร็จ: ' + (e.message || e), true); });
+  }
+  function mbAction(pid, a, btn) {
+    var m = memById(pid); if (!m) return;
+    var P = 'amath/mem/' + pid + '/', o = {};
+    if (a === 'rename') { MB.edit = pid; renderMembers(); var inp = $('mbList').querySelector('.mb-name'); if (inp) { inp.focus(); inp.select(); } return; }
+    if (a === 'cancelName') { MB.edit = null; renderMembers(); return; }
+    if (a === 'saveName') {
+      var name = String($('mbList').querySelector('.mb-name').value || '').trim().replace(/\s+/g, ' ');
+      if (name.length < 2 || name.length > 16) { toast('ชื่อต้องยาว 2–16 ตัวอักษร', true); return; }
+      if (/[.#$\[\]\/\\]/.test(name)) { toast('ชื่อห้ามมีเครื่องหมาย . # $ [ ] / \\', true); return; }
+      var oldKey = nkey(m.name), key = nkey(name);
+      (key === oldKey ? Promise.resolve(null) : DB.get('amath/names/' + key)).then(function (taken) {
+        if (taken && taken.p !== pid) { toast('ชื่อนี้มีคนใช้แล้ว', true); return; }
+        return DB.get('amath/names/' + oldKey).then(function (n) {
+          o[P + 'name'] = name; m.name = name;
+          if (!m.ban) o['amath/ranks/' + pid] = rankOf(m);
+          if (key !== oldKey && n) { o['amath/names/' + key] = n; o['amath/names/' + oldKey] = null; }
+          MB.edit = null;
+          return mbSave(o, 'เปลี่ยนชื่อเป็น "' + name + '" แล้ว');
+        });
+      });
+      return;
+    }
+    if (a === 'delPhoto') {
+      armOrRun(btn, '🖼 ลบรูป', function () {
+        m.av = 'p:' + Math.floor(Math.random() * 16); m.avv = 0;
+        o[P + 'av'] = m.av; o[P + 'avv'] = 0; o['amath/avatars/' + pid] = null;
+        if (!m.ban) o['amath/ranks/' + pid] = rankOf(m);
+        mbSave(o, 'ลบรูปของ ' + m.name + ' แล้ว (เปลี่ยนเป็นรูปการ์ตูน)');
+      });
+      return;
+    }
+    if (a === 'resetXp') {
+      armOrRun(btn, '↺ รีเซ็ต XP', function () {
+        ['xp', 'g', 'w', 'b', 'bi'].forEach(function (k) { o[P + k] = 0; m[k] = 0; });
+        if (!m.ban) o['amath/ranks/' + pid] = rankOf(m);
+        mbSave(o, 'รีเซ็ต XP ของ ' + m.name + ' แล้ว');
+      });
+      return;
+    }
+    if (a === 'ban') {
+      armOrRun(btn, '⛔ ปิดใช้งาน', function () {
+        o[P + 'ban'] = true; o['amath/ranks/' + pid] = null;
+        mbSave(o, 'ปิดใช้งานบัญชี ' + m.name + ' แล้ว (เข้าสู่ระบบไม่ได้ และไม่แสดงในตารางอันดับ)');
+      });
+      return;
+    }
+    if (a === 'unban') {
+      o[P + 'ban'] = false; m.ban = false; o['amath/ranks/' + pid] = rankOf(m);
+      mbSave(o, 'เปิดใช้งานบัญชี ' + m.name + ' แล้ว');
+      return;
+    }
+    if (a === 'del') {
+      armOrRun(btn, '🗑 ลบบัญชี', function () {
+        DB.get('amath/friends/' + pid).then(function (fr) {
+          o['amath/mem/' + pid] = null; o['amath/ranks/' + pid] = null; o['amath/avatars/' + pid] = null;
+          o['amath/names/' + nkey(m.name)] = null; o['amath/friends/' + pid] = null; o['amath/seen/' + pid] = null;
+          if (m.own) o['amath/uidp/' + m.own] = null;
+          Object.keys(fr || {}).forEach(function (f) { o['amath/friends/' + f + '/' + pid] = null; });
+          mbSave(o, 'ลบบัญชี ' + m.name + ' แล้ว');
+        });
+      });
+    }
+  }
+
+  /* ---------------- ล้างข้อมูลเก่า (วันละครั้งเมื่อเปิดหน้านี้ หรือกดเอง) ---------------- */
+  var CLEAN_DAY = 24 * 3600 * 1000;
+  function cleanOld(force) {
+    var last = +localStorage.getItem('amath_clean_at') || 0, now = Date.now();
+    if (!force && now - last < CLEAN_DAY) { paintClean(); return Promise.resolve(null); }
+    $('cnRun').disabled = true; $('cnLast').textContent = 'กำลังล้างข้อมูลเก่า…';
+    return Promise.all([DB.get('amath/rooms'), DB.get('amath/chal'), DB.get('amath/freq'), DB.get('amath/live'), DB.get('amath/daily')].map(function (p) { return p.catch(function () { return null; }); }))
+      .then(function (r) {
+        var rm = r[0] || {}, ch = r[1] || {}, fq = r[2] || {}, lv = r[3] || {}, dy = r[4] || {}, o = {}, n = { rooms: 0, chal: 0, freq: 0, live: 0, daily: 0 };
+        /* โจทย์ประจำวันเก่ากว่า 30 วัน */
+        Object.keys(dy).forEach(function (d) { var t = Date.parse(d + 'T00:00:00'); if (t && now - t > 31 * CLEAN_DAY) { o['amath/daily/' + d] = null; n.daily++; } });
+        Object.keys(rm).forEach(function (k) {
+          var x = info(k, rm[k] || {}), age = now - (x.created || 0);
+          if ((x.st === 'ended' && age > 7 * CLEAN_DAY) || (x.st !== 'ended' && x.created && age > 2 * CLEAN_DAY)) { o[ROOMS + k] = null; n.rooms++; }
+        });
+        Object.keys(ch).forEach(function (id) {
+          var c = ch[id] || {}, finished = ['done', 'declined', 'cancelled'].indexOf(c.st) >= 0 || now > (c.at || 0) + 30 * 60000;
+          if (finished && now - (c.at || 0) > 7 * CLEAN_DAY) {
+            o['amath/chal/' + id] = null; n.chal++;
+            if (c.from) o['amath/mychal/' + c.from + '/' + id] = null;
+            if (c.to) o['amath/mychal/' + c.to + '/' + id] = null;
+          }
+        });
+        Object.keys(fq).forEach(function (to) {
+          Object.keys(fq[to] || {}).forEach(function (from) { if (now - ((fq[to][from] || {}).at || 0) > 30 * CLEAN_DAY) { o['amath/freq/' + to + '/' + from] = null; n.freq++; } });
+        });
+        Object.keys(lv).forEach(function (u) { if (now - (+lv[u] || 0) > CLEAN_DAY) { o['amath/live/' + u] = null; n.live++; } });
+        return (Object.keys(o).length ? DB.update(o) : Promise.resolve()).then(function () {
+          localStorage.setItem('amath_clean_at', String(now));
+          localStorage.setItem('amath_clean_n', JSON.stringify(n));
+          paintClean(); if (n.rooms) refresh(); loadLive();
+          if (force) toast('ล้างแล้ว: ห้อง ' + n.rooms + ' · คำท้า ' + n.chal + ' · คำขอเพื่อน ' + n.freq + ' · รายการออนไลน์ค้าง ' + n.live + ' · โจทย์ประจำวันเก่า ' + n.daily + ' วัน');
+          return n;
+        });
+      }).catch(function (e) { toast('ล้างข้อมูลไม่สำเร็จ: ' + (e.message || e), true); paintClean(); })
+      .then(function (x) { $('cnRun').disabled = false; return x; });
+  }
+  function paintClean() {
+    var last = +localStorage.getItem('amath_clean_at') || 0, n = {};
+    try { n = JSON.parse(localStorage.getItem('amath_clean_n')) || {}; } catch (e) { }
+    $('cnLast').textContent = last ? 'ล้างล่าสุด ' + new Date(last).toLocaleString('th-TH') + ' · ห้อง ' + (n.rooms || 0) + ' · คำท้า ' + (n.chal || 0) + ' · คำขอเพื่อน ' + (n.freq || 0) + ' · ออนไลน์ค้าง ' + (n.live || 0) + ' · โจทย์เก่า ' + (n.daily || 0) + ' วัน' : 'ยังไม่เคยล้าง';
+  }
+
+  /* ---------------- ทัวร์นาเมนต์ (ข้อ 5) ----------------
+     ครูสร้างทัวร์นาเมนต์ → เลือกสมาชิกเข้าร่วม และ/หรือให้นักเรียนสมัครเองด้วยรหัส 6 ตัว
+     กด "เริ่มรอบ" → ระบบจับคู่ แล้วสร้างนัดแข่ง (amath/chal) ให้แต่ละคู่ ผู้เล่นกดเข้าห้องแข่งจากหน้าเกม
+     จบเกมแล้วผลบันทึกเข้าทัวร์นาเมนต์เอง ครูแก้ผลเองได้ (เช่น อีกฝ่ายไม่มาแข่ง) */
+  var T = window.AMATHTOUR, TO = { all: {}, id: null, add: false, q: '' };
+  var TIME_OPTS = { t180: { mode: 'turn', sec: 180 }, t120: { mode: 'turn', sec: 120 }, t300: { mode: 'turn', sec: 300 }, total: { mode: 'total', over: 'penalty' } };
+  function toCode() { var a = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', s = ''; for (var i = 0; i < 6; i++) s += a[Math.floor(Math.random() * a.length)]; return s; }
+  function toTimeText(t) { t = t || {}; return t.mode === 'total' ? 'เวลารวมคนละ ' + (t.min || 22) + ' นาที' : 'เวลาต่อตา ' + Math.round((t.sec || 180) / 60) + ' นาที'; }
+  function toStText(t) { return t.st === 'done' ? 'จบแล้ว' : t.st === 'run' ? 'กำลังแข่ง รอบที่ ' + t.cur + '/' + T.plannedRounds(t) : (t.open ? 'เปิดรับสมัคร' : 'ปิดรับสมัคร'); }
+  function loadTours() {
+    return DB.get('amath/tour').then(function (v) { TO.all = v || {}; renderTours(); }, function (e) { $('toList').innerHTML = '<p class="msg">อ่านทัวร์นาเมนต์ไม่ได้: ' + esc(e.message || e) + '</p>'; });
+  }
+  function renderTours() {
+    if (TO.id && TO.all[TO.id]) { $('toList').classList.add('hidden'); $('toView').classList.remove('hidden'); renderTour(); return; }
+    TO.id = null; $('toView').classList.add('hidden'); $('toList').classList.remove('hidden');
+    var ids = Object.keys(TO.all).sort(function (a, b) { return (TO.all[b].at || 0) - (TO.all[a].at || 0); });
+    $('toList').innerHTML = ids.length ? ids.map(function (id) {
+      var t = TO.all[id];
+      return '<button class="to-item" data-t="' + esc(id) + '"><b>' + esc(t.name) + '</b><span class="chip">' + esc(T.FMT[t.fmt] || t.fmt) + '</span><span class="chip">' + (t.lv === 'primary' ? 'ประถม' : 'มัธยม') + '</span>' +
+        '<small>' + Object.keys(t.ent || {}).length + ' คน · ' + toStText(t) + ' · รหัส ' + esc(t.code) + '</small></button>';
+    }).join('') : '<p class="hint">ยังไม่มีทัวร์นาเมนต์ · กด "＋ สร้างทัวร์นาเมนต์"</p>';
+  }
+  function showToForm(on) {
+    $('toForm').classList.toggle('hidden', !on);
+    if (on) { $('toName').value = ''; $('toFmt').value = 'swiss'; $('toLv').value = 'secondary'; $('toRounds').value = 4; $('toTime').value = 't180'; $('toTotal').value = 22; $('toWin').value = 60; toFormSync(); $('toName').focus(); }
+  }
+  function toFormSync() {
+    $('toRoundsWrap').classList.toggle('hidden', $('toFmt').value !== 'swiss');
+    $('toTotalWrap').classList.toggle('hidden', $('toTime').value !== 'total');
+  }
+  function createTour() {
+    var name = $('toName').value.trim().replace(/\s+/g, ' ');
+    if (name.length < 2 || name.length > 40) { toast('ตั้งชื่อทัวร์นาเมนต์ 2–40 ตัวอักษร', true); return; }
+    var id = 't' + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36), code = toCode(), time = JSON.parse(JSON.stringify(TIME_OPTS[$('toTime').value] || TIME_OPTS.t180));
+    if (time.mode === 'total') time.min = Math.max(5, Math.min(120, Math.round(+$('toTotal').value || 22)));
+    var t = { name: name, fmt: $('toFmt').value, lv: $('toLv').value, code: code, open: true, st: 'reg', cur: 0, rounds: Math.max(1, Math.min(15, Math.round(+$('toRounds').value || 4))), time: time, win: Math.max(10, Math.min(1440, Math.round(+$('toWin').value || 60))), at: Date.now() };
+    var o = {}; o['amath/tour/' + id] = t; o['amath/tcode/' + code] = id;
+    DB.update(o).then(function () { toast('สร้างทัวร์นาเมนต์ "' + name + '" แล้ว · รหัสสมัคร ' + code); showToForm(false); TO.id = id; return loadTours(); }, function (e) { toast('สร้างไม่สำเร็จ: ' + (e.message || e), true); });
+  }
+  function tourSave(o, msg) { return DB.update(o).then(function () { if (msg) toast(msg); return loadTours(); }, function (e) { toast('บันทึกไม่สำเร็จ: ' + (e.message || e), true); }); }
+  function renderTour() {
+    var t = TO.all[TO.id], id = TO.id, P = 'amath/tour/' + id + '/', ents = Object.keys(t.ent || {});
+    var next = t.st === 'done' ? null : T.nextPairs(t), planned = T.plannedRounds(t), cur = t.cur || 0;
+    var curDone = !cur || T.roundDone(t, cur);
+    var h = '<div class="to-head"><button class="btn link" data-a="back">← รายการ</button><h4>' + esc(t.name) + '</h4>' +
+      '<span class="chip">' + esc(T.FMT[t.fmt] || t.fmt) + '</span><span class="chip">' + (t.lv === 'primary' ? 'ประถมศึกษา' : 'มัธยมศึกษา') + '</span><span class="chip">' + toTimeText(t.time) + '</span></div>' +
+      '<div class="to-bar"><div class="to-code"><small>รหัสสมัคร</small><b>' + esc(t.code) + '</b></div><div class="to-st"><b>' + toStText(t) + '</b><small>' + ents.length + ' คน' + (t.fmt === 'swiss' ? ' · วางไว้ ' + planned + ' รอบ' : planned ? ' · ' + planned + ' รอบ' : '') + ' · ห้องเปิดได้ ' + (t.win || 60) + ' นาทีหลังเริ่มรอบ</small></div>' +
+      '<div class="to-acts">' +
+      (t.st === 'reg' ? '<button class="btn ghost small" data-a="open">' + (t.open ? '⏸ ปิดรับสมัคร' : '▶ เปิดรับสมัคร') + '</button><button class="btn ghost small" data-a="add">＋ เพิ่มสมาชิก</button>' : '') +
+      (t.st !== 'done' && next && next.length && curDone ? '<button class="btn primary small" data-a="round">🚩 เริ่มรอบที่ ' + (cur + 1) + '</button>' : '') +
+      (t.st === 'run' && curDone && (!next || !next.length) && !(t.fmt === 'ko' && next === null && cur && !T.matches(t, cur).every(T.winner)) ? '<button class="btn primary small" data-a="finish">🏁 จบทัวร์นาเมนต์</button>' : '') +
+      '<button class="btn ghost small danger" data-a="del">🗑 ลบ</button></div></div>';
+    if (t.st === 'run' && !curDone) h += '<p class="hint left">รอบที่ ' + cur + ' ยังแข่งไม่ครบ · ผลจะเข้ามาเองเมื่อผู้เล่นแข่งจบ หรือกรอกผลเองได้ที่ตารางคู่ด้านล่าง</p>';
+    if (t.fmt === 'ko' && cur && curDone && next === null && !T.matches(t, cur).every(T.winner)) h += '<p class="msg">มีคู่ที่เสมอ ให้เลือกผู้ชนะก่อนเริ่มรอบถัดไป</p>';
+    if (t.st === 'reg' && ents.length < 2) h += '<p class="hint left">ต้องมีผู้เข้าร่วมอย่างน้อย 2 คนจึงเริ่มรอบแรกได้</p>';
+    /* เพิ่มสมาชิก */
+    if (TO.add && t.st === 'reg') {
+      var q = (TO.q || '').toLowerCase(), cand = (MB.all || []).filter(function (m) { return !m.ban && !(t.ent || {})[m.pid] && (!q || String(m.name).toLowerCase().indexOf(q) >= 0); });
+      h += '<div class="to-add"><div class="to-addh"><input id="toFind" class="mb-find" placeholder="ค้นหาชื่อ" value="' + esc(TO.q || '') + '"><button class="btn ghost small" data-a="pickAll">เลือกทั้งหมด</button><button class="btn primary small" data-a="addSel">เพิ่มที่เลือก</button><button class="btn link" data-a="addClose">ปิด</button></div>' +
+        '<div class="to-cands">' + (cand.length ? cand.slice(0, 200).map(function (m) { return '<label class="to-cand"><input type="checkbox" value="' + esc(m.pid) + '"><span>' + esc(m.name) + '</span><small>Lv ' + lvOf(m.xp) + (m.role ? ' · ' + esc(roleText(m.role)) : '') + '</small></label>'; }).join('') : '<p class="hint">ไม่มีสมาชิกที่เพิ่มได้</p>') + '</div></div>';
+    }
+    /* ผู้เข้าร่วม + ตารางคะแนน */
+    var st = T.standings(t), champ = T.champion(t);
+    h += '<h5>ตารางคะแนน</h5><div class="to-tablewrap"><table class="to-table"><thead><tr><th>#</th><th>ชื่อ</th><th>แข่ง</th><th>ชนะ</th><th>เสมอ</th><th>แพ้</th><th>คะแนน</th><th>ผลต่าง</th><th>รวม</th>' + (t.st === 'reg' ? '<th></th>' : '') + '</tr></thead><tbody>' +
+      (st.length ? st.map(function (x, i) {
+        return '<tr' + (x.pid === champ ? ' class="champ"' : x.out ? ' class="out"' : '') + '><td>' + (x.pid === champ ? '🏆' : i + 1) + '</td><td>' + esc(x.n) + (x.byes ? ' <small>(บาย ' + x.byes + ')</small>' : '') + (x.left ? ' <small>(ออกแล้ว)</small>' : '') + '</td><td>' + (x.gp + x.byes) + '</td><td>' + x.w + '</td><td>' + x.d + '</td><td>' + x.l + '</td><td><b>' + x.p + '</b></td><td>' + (x.diff > 0 ? '+' : '') + x.diff + '</td><td>' + x.sc + '</td>' +
+          (t.st === 'reg' ? '<td><button class="btn link danger" data-a="rm" data-p="' + esc(x.pid) + '">นำออก</button></td>' : '') + '</tr>';
+      }).join('') : '<tr><td colspan="10" class="hint">ยังไม่มีผู้เข้าร่วม</td></tr>') + '</tbody></table></div>' +
+      '<p class="hint left">เรียงตาม คะแนน (ชนะ 1 เสมอ 0.5) → ผลต่างคะแนน (จำกัดเกมละ ' + T.CAP[t.lv === 'primary' ? 'primary' : 'secondary'] + ') → คะแนนรวม · บาย = ชนะ ผลต่าง 0</p>';
+    /* คู่แข่งแต่ละรอบ */
+    for (var r = cur; r >= 1; r--) {
+      var ms = T.matches(t, r);
+      h += '<h5>รอบที่ ' + r + '</h5><div class="to-ms">' + ms.map(function (m) {
+        var na = esc(((t.ent || {})[m.a] || {}).n || '?'), nb = esc(((t.ent || {})[m.b] || {}).n || '?');
+        if (m.bye) return '<div class="to-m bye"><b>' + na + '</b><span>ได้บาย (ชนะ)</span></div>';
+        var res = m.res, w = res ? res.w : '';
+        return '<div class="to-m' + (res ? ' done' : '') + '" data-r="' + r + '" data-m="' + m.key + '"><span class="' + (w === 'a' ? 'win' : '') + '">' + na + '</span>' +
+          '<input class="to-sc" data-s="a" type="number" min="0" max="3000" value="' + (res ? res.a : '') + '" placeholder="-">' +
+          '<span class="to-vs">–</span><input class="to-sc" data-s="b" type="number" min="0" max="3000" value="' + (res ? res.b : '') + '" placeholder="-">' +
+          '<span class="' + (w === 'b' ? 'win' : '') + '">' + nb + '</span>' +
+          '<select class="to-w"><option value="">ผู้ชนะตามคะแนน</option><option value="a"' + (w === 'a' && res && res.a <= res.b ? ' selected' : '') + '>' + na + ' ชนะ</option><option value="b"' + (w === 'b' && res && res.b <= res.a ? ' selected' : '') + '>' + nb + ' ชนะ</option></select>' +
+          '<button class="btn ghost small" data-a="res">บันทึกผล</button>' + (res ? '<small class="ok">✓ มีผลแล้ว</small>' : '<small>รอผล</small>') + '</div>';
+      }).join('') + '</div>';
+    }
+    $('toView').innerHTML = h;
+  }
+  function startRound() {
+    var t = TO.all[TO.id], id = TO.id, ents = Object.keys(t.ent || {});
+    if (ents.length < 2) { toast('ต้องมีผู้เข้าร่วมอย่างน้อย 2 คน', true); return; }
+    var o = {}, P = 'amath/tour/' + id + '/';
+    if (!t.cur) {
+      /* ลำดับตอนเริ่ม: แพ้คัดออกเรียงตาม XP (คนเก่งได้บายก่อน) · อื่น ๆ สุ่ม */
+      var xp = {}; (MB.all || []).forEach(function (m) { xp[m.pid] = m.xp || 0; });
+      t.seed = t.fmt === 'ko' ? ents.sort(function (a, b) { return (xp[b] || 0) - (xp[a] || 0); }) : ents.sort(function () { return Math.random() - 0.5; });
+      o[P + 'seed'] = t.seed; o[P + 'st'] = 'run'; o[P + 'open'] = false;
+    }
+    var pairs = T.nextPairs(t);
+    if (!pairs || !pairs.length) { toast('จัดคู่รอบถัดไปไม่ได้', true); return; }
+    var r = (t.cur || 0) + 1, now = Date.now(), R = { at: now };
+    pairs.forEach(function (pr, i) {
+      var mk = 'm' + i;
+      if (!pr[1]) { R[mk] = { a: pr[0], b: '', bye: true }; return; }
+      var cid = id + '_' + r + '_' + i, a = pr[0], b = pr[1];
+      R[mk] = { a: a, b: b, c: cid };
+      o['amath/chal/' + cid] = { from: a, to: b, fn: String(t.ent[a].n).slice(0, 16), tn: String(t.ent[b].n).slice(0, 16), at: now, st: 'accepted', time: t.time, lv: t.lv, tour: id, tr: r, tm: mk, win: t.win || 60 };
+      o['amath/mychal/' + a + '/' + cid] = true; o['amath/mychal/' + b + '/' + cid] = true;
+    });
+    o[P + 'rd/r' + r] = R; o[P + 'cur'] = r;
+    tourSave(o, 'เริ่มรอบที่ ' + r + ' แล้ว · ' + pairs.filter(function (x) { return x[1]; }).length + ' คู่ ผู้เล่นกด "เข้าห้องแข่ง" ได้ทันที');
+  }
+  function tourAction(a, el) {
+    var t = TO.all[TO.id], id = TO.id, P = 'amath/tour/' + id + '/', o = {};
+    if (a === 'back') { TO.id = null; TO.add = false; renderTours(); return; }
+    if (a === 'open') { o[P + 'open'] = !t.open; tourSave(o, t.open ? 'ปิดรับสมัครแล้ว' : 'เปิดรับสมัครแล้ว'); return; }
+    if (a === 'add') { TO.add = true; TO.q = ''; (MB.all && MB.all.length ? Promise.resolve() : loadMembers()).then(renderTour); return; }
+    if (a === 'addClose') { TO.add = false; renderTour(); return; }
+    if (a === 'pickAll') { Array.prototype.forEach.call($('toView').querySelectorAll('.to-cand input'), function (c) { c.checked = true; }); return; }
+    if (a === 'addSel') {
+      var sel = Array.prototype.map.call($('toView').querySelectorAll('.to-cand input:checked'), function (c) { return c.value; });
+      if (!sel.length) { toast('เลือกสมาชิกก่อน', true); return; }
+      sel.forEach(function (pid) { var m = memById(pid); if (m) o[P + 'ent/' + pid] = { n: m.name, at: Date.now(), by: 'teacher' }; });
+      TO.add = false; tourSave(o, 'เพิ่ม ' + sel.length + ' คนแล้ว'); return;
+    }
+    if (a === 'rm') { var pid = el.dataset.p; armOrRun(el, 'นำออก', function () { o[P + 'ent/' + pid] = null; tourSave(o, 'นำออกแล้ว'); }); return; }
+    if (a === 'round') { armOrRun(el, '🚩 เริ่มรอบที่ ' + ((t.cur || 0) + 1), startRound); return; }
+    if (a === 'finish') { armOrRun(el, '🏁 จบทัวร์นาเมนต์', function () { o[P + 'st'] = 'done'; o[P + 'open'] = false; tourSave(o, 'จบทัวร์นาเมนต์แล้ว'); }); return; }
+    if (a === 'del') {
+      armOrRun(el, '🗑 ลบ', function () {
+        o['amath/tour/' + id] = null; o['amath/tcode/' + t.code] = null;
+        T.rkeys(t).forEach(function (rk) { T.mkeys(t.rd[rk]).forEach(function (mk) { var m = t.rd[rk][mk]; if (m.c) { o['amath/chal/' + m.c] = null; o['amath/mychal/' + m.a + '/' + m.c] = null; o['amath/mychal/' + m.b + '/' + m.c] = null; } }); });
+        TO.id = null; tourSave(o, 'ลบทัวร์นาเมนต์แล้ว');
+      });
+      return;
+    }
+    if (a === 'res') {
+      var box = el.closest('[data-r]'), r = box.dataset.r, mk = box.dataset.m;
+      var sa = box.querySelector('[data-s="a"]').value, sb = box.querySelector('[data-s="b"]').value, w = box.querySelector('.to-w').value;
+      sa = Math.max(0, Math.min(3000, Math.round(+sa || 0))); sb = Math.max(0, Math.min(3000, Math.round(+sb || 0)));
+      if (!w) w = sa > sb ? 'a' : sb > sa ? 'b' : 'd';
+      if (t.fmt === 'ko' && w === 'd') { toast('แพ้คัดออกต้องมีผู้ชนะ เลือกผู้ชนะในช่องเลือก', true); return; }
+      o[P + 'rd/' + 'r' + r + '/' + mk + '/res'] = { a: sa, b: sb, w: w };
+      var m = t.rd['r' + r][mk]; if (m.c) o['amath/chal/' + m.c + '/st'] = 'done';
+      tourSave(o, 'บันทึกผลแล้ว');
+    }
+  }
+
   /* ---------------- เริ่มต้น ---------------- */
   if (DB.local) { $('admMode').textContent = 'โหมดทดลองในเครื่อง: เข้าสู่ระบบด้วยอีเมลและรหัสผ่านอะไรก็ได้'; show('admMode', true); $('lgHint').textContent = 'ยังไม่ได้ใส่ค่าเชื่อมต่อ Firebase จึงทดลองได้เฉพาะในเครื่องนี้'; }
   $('lgGo').onclick = login;
@@ -266,6 +573,21 @@
   $('mkGo').onclick = createRoom;
   $('stRefresh').onclick = function () { refresh(); loadLive(); };
   $('lmSave').onclick = saveLive;
+  $('cnRun').onclick = function () { cleanOld(true); };
+  $('mbRefresh').onclick = loadMembers;
+  $('toNew').onclick = function () { showToForm($('toForm').classList.contains('hidden')); };
+  $('toCancel').onclick = function () { showToForm(false); };
+  $('toCreate').onclick = createTour;
+  $('toFmt').onchange = toFormSync; $('toTime').onchange = toFormSync;
+  $('toLv').onchange = function () { if (+$('toTotal').value === ($('toLv').value === 'primary' ? 22 : 20)) $('toTotal').value = $('toLv').value === 'primary' ? 20 : 22; };
+  $('toRefresh').onclick = loadTours;
+  $('toList').addEventListener('click', function (e) { var b = e.target.closest('[data-t]'); if (b) { TO.id = b.dataset.t; TO.add = false; renderTours(); } });
+  $('toView').addEventListener('click', function (e) { var b = e.target.closest('[data-a]'); if (b && TO.id) tourAction(b.dataset.a, b); });
+  $('toView').addEventListener('input', function (e) { if (e.target.id === 'toFind') { TO.q = e.target.value; var pos = e.target.selectionStart; renderTour(); var f = $('toFind'); if (f) { f.focus(); f.setSelectionRange(pos, pos); } } });
+  $('mbFind').addEventListener('input', function () { MB.shown = 50; renderMembers(); });
+  $('mbMore').onclick = function () { MB.shown += 50; renderMembers(); };
+  $('mbList').addEventListener('click', function (e) { var b = e.target.closest('[data-a]'), row = e.target.closest('[data-p]'); if (b && row) mbAction(row.dataset.p, b.dataset.a, b); });
+  $('mbList').addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.classList.contains('mb-name')) { var row = e.target.closest('[data-p]'); mbAction(row.dataset.p, 'saveName'); } });
   $('opRoleAdd').onclick = function () { addOpt('roles', 'opRoleNew'); };
   $('opStAdd').onclick = function () { addOpt('statuses', 'opStNew'); };
   $('opRoleNew').addEventListener('keydown', function (e) { if (e.key === 'Enter') addOpt('roles', 'opRoleNew'); });

@@ -8,7 +8,8 @@
   var LEVELS = {
     easy: { ms: 300, maxTiles: 5, blanks: false, label: 'ง่าย' },
     medium: { ms: 1000, maxTiles: 7, blanks: true, label: 'ปานกลาง' },
-    hard: { ms: 2800, maxTiles: 8, blanks: true, label: 'ยาก' }
+    hard: { ms: 2800, maxTiles: 8, blanks: true, label: 'ยาก' },
+    review: { ms: 1600, maxTiles: 8, blanks: true, label: 'วิเคราะห์' }
   };
   function now() { return (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now(); }
   function isNum(f) { return /^\d+$/.test(f); }
@@ -144,7 +145,9 @@
     if (moves.length) {
       moves.sort(function (a, b) { return b.score - a.score; });
       var pick;
-      if (level === 'hard') {
+      if (level === 'review') {
+        return { type: 'play', placements: moves[0].placements, score: moves[0].score, found: moves.length, nodes: nodes };
+      } else if (level === 'hard') {
         var best = moves[0].score, top = moves.filter(function (m) { return m.score === best; });
         pick = top[Math.floor(Math.random() * top.length)];
       } else if (level === 'easy') {

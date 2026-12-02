@@ -238,12 +238,12 @@
     order.forEach(function (u) { racks[u] = bag.splice(bag.length - RACK, RACK); scores[u] = 0; });
     return {
       order: order, turn: 0, moveNo: 0, board: {}, bag: bag, racks: racks, scores: scores,
-      idle: 0, turnStart: now || 0, draws: draws, last: null, log: [], over: null, gone: {}, used: {}, level: lv(level)
+      idle: 0, turnStart: now || 0, draws: draws, last: null, log: [], hist: [], over: null, gone: {}, used: {}, level: lv(level)
     };
   }
 
   function norm(gm) {
-    gm.order = arr(gm.order); gm.bag = arr(gm.bag); gm.board = gm.board || {}; gm.log = arr(gm.log);
+    gm.order = arr(gm.order); gm.bag = arr(gm.bag); gm.board = gm.board || {}; gm.log = arr(gm.log); gm.hist = arr(gm.hist);
     gm.racks = gm.racks || {}; gm.order.forEach(function (u) { gm.racks[u] = arr(gm.racks[u]); });
     gm.scores = gm.scores || {}; gm.idle = gm.idle || 0; gm.moveNo = gm.moveNo || 0; gm.turn = gm.turn || 0;
     gm.gone = gm.gone || {}; gm.used = gm.used || {};
@@ -264,6 +264,10 @@
   /* ผู้เล่นที่ยังอยู่ในเกม (ไม่นับคนที่ออกจากเกมเกินเวลาจนแพ้) */
   function active(gm) { var g = gm.gone || {}; return gm.order.filter(function (u) { return !g[u]; }); }
   function pushLog(gm, e) { gm.log.push(e); if (gm.log.length > 40) gm.log = gm.log.slice(-40); gm.last = e; }
+  /* บันทึกทุกตาไว้ดูย้อนหลัง (ไม่ตัดทิ้ง): {u, t: play|pass|timeout|x|resign|forfeit, p: "r_c:k:f;…", s: คะแนน} */
+  function pushHist(gm, e) { gm.hist = arr(gm.hist); gm.hist.push(e); }
+  function histTiles(pl) { return pl.map(function (q) { return q.r + '_' + q.c + ':' + q.k + ':' + q.f; }).join(';'); }
+  function parseTiles(p) { return String(p || '').split(';').filter(Boolean).map(function (x) { var a = x.split(':'), rc = a[0].split('_'); return { r: +rc[0], c: +rc[1], k: a[1], f: a.slice(2).join(':') }; }); }
   function nextTurn(gm, now) {
     var g = gm.gone || {}, n = gm.order.length;
     for (var k = 1; k <= n; k++) { var t = (gm.turn + k) % n; if (!g[gm.order[t]]) { gm.turn = t; break; } }
@@ -315,6 +319,7 @@
     gm.scores[uid] = (gm.scores[uid] || 0) + v.score;
     gm.idle = 0;
     chargeTime(gm, now);
+    pushHist(gm, { u: uid, t: 'play', p: histTiles(pl), s: v.score, n: gm.moveNo });
     pushLog(gm, { uid: uid, type: 'play', text: v.eqs.map(function (e) { return e.text; }).join('  |  '), score: v.score, bingo: v.bingo, cells: pl.map(function (q) { return q.r + '_' + q.c; }), ts: now || 0 });
     if (!gm.bag.length && !gm.racks[uid].length) finish(gm, 'out', uid);
     else nextTurn(gm, now);
@@ -325,6 +330,7 @@
     if (gm.over) return { err: 'เกมจบแล้ว' };
     if (gm.order[gm.turn] !== uid) return { err: 'ยังไม่ถึงตาของคุณ' };
     chargeTime(gm, now);
+    pushHist(gm, { u: uid, t: type || 'pass', n: gm.moveNo });
     pushLog(gm, { uid: uid, type: type || 'pass', ts: now || 0 });
     afterIdle(gm, now);
     return { ok: true };
@@ -345,6 +351,7 @@
     gm.bag = shuffle(gm.bag.concat(out));
     gm.racks[uid] = keep.concat(fresh);
     chargeTime(gm, now);
+    pushHist(gm, { u: uid, t: 'x', c: n, n: gm.moveNo });
     pushLog(gm, { uid: uid, type: 'exchange', count: n, ts: now || 0 });
     afterIdle(gm, now);
     return { ok: true };
@@ -359,6 +366,7 @@
     var resign = why === 'resign';
     gm.gone[uid] = now || 1;
     gm.goneWhy = gm.goneWhy || {}; gm.goneWhy[uid] = resign ? 'resign' : 'away';
+    pushHist(gm, { u: uid, t: resign ? 'resign' : 'forfeit', n: gm.moveNo });
     pushLog(gm, { uid: uid, type: resign ? 'resign' : 'forfeit', ts: now || 0 });
     var act = active(gm), humans = act.filter(function (u) { return !isHuman || isHuman(u); });
     if (act.length <= 1 || !humans.length) { gm.moveNo++; finish(gm, resign ? 'resign' : 'forfeit', uid); return { ok: true, ended: true }; }
@@ -399,7 +407,7 @@
     premium: premium, facesFor: facesFor, needsChoice: needsChoice, show: show, label: label, isNum: isNum,
     checkEquation: checkEquation, eqText: eqText, validateMove: validateMove,
     newGame: newGame, norm: norm, applyPlay: applyPlay, applyPass: applyPass, applyExchange: applyExchange, applyForfeit: applyForfeit, active: active, timePenalty: timePenalty,
-    rackPts: rackPts, arr: arr, rank: rank, MIN_BAG_EXCHANGE: MIN_BAG_EXCHANGE
+    rackPts: rackPts, arr: arr, parseTiles: parseTiles, histTiles: histTiles, rank: rank, MIN_BAG_EXCHANGE: MIN_BAG_EXCHANGE
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = API; else g.AMATH = API;
 })(typeof window !== 'undefined' ? window : globalThis);
