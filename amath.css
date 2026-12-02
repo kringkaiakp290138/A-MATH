@@ -460,7 +460,10 @@ body:not(.is3d) .stage .zoombtn { float: right; }
   #actPlay .btn { display: flex; align-items: center; justify-content: center; padding: 0.5rem 0.75rem; font-size: 0.875rem; min-height: 2.5rem; }
   #btnSubmit { grid-row: span 2; flex-direction: column; font-size: 1rem; }
   #btnSubmit span { margin: 0; font-size: 1.375rem; }
-  #actExchange { display: grid; grid-template-columns: auto auto; gap: 0.375rem; max-width: 18rem; }
+  /* โหมดเปลี่ยนเบี้ย: คำแนะนำอยู่บนสุดเต็มแถว ปุ่มยืนยัน/ยกเลิกขนาดเท่ากันวางคู่กัน */
+  #actExchange { display: grid; grid-template-columns: 1fr 1fr; gap: 0.375rem; width: 17rem; }
+  #actExchange .hint { grid-column: 1 / -1; text-align: center; font-size: 0.8125rem; }
+  #actExchange .btn { display: flex; align-items: center; justify-content: center; min-height: 2.75rem; padding: 0.5rem 0.75rem; font-size: 0.9375rem; }
   .gstatus { font-size: 0.9375rem; min-height: 0; padding: 0.3125rem 0.75rem; }
   /* จอกว้าง: คำอธิบายช่องเป็นแนวตั้งมุมซ้ายบน ปุ่มขยายมุมขวาบน (ข้างกระดาน ไม่ทับช่อง) */
   .stage .legend { top: 0.625rem; left: 0.625rem; bottom: auto; flex-direction: column; align-items: flex-start; gap: 0.3125rem; padding: 0.5rem 0.75rem; font-size: 0.8125rem; max-width: none; }
@@ -1221,32 +1224,15 @@ small.on, .us-on .on { color: #15803d; }
 .rp-b.ok { color: var(--muted); }
 #rpBack, #rpClose { display: block; margin: 0.5rem auto 0; }
 #enReplay { display: block; width: 100%; margin-top: 0.5rem; }
-/* ---- โจทย์ประจำวัน + ทัวร์นาเมนต์ (การ์ดหน้าแรก) ---- */
-.evt-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.875rem; }
-@media (max-width: 560px) { .evt-row { grid-template-columns: minmax(0, 1fr); } }
+/* ---- ทัวร์นาเมนต์ (การ์ดหน้าแรก) ---- */
+.evt-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.875rem; grid-column: 1 / -1; }
 .evt-card { display: flex; align-items: center; gap: 0.875rem; text-align: left; padding: 0.875rem 1.125rem; border-radius: 1.25rem; border: 1px solid var(--line); background: var(--surface); color: var(--text); box-shadow: var(--shadow); font: inherit; cursor: pointer; transition: transform .15s var(--ease), box-shadow .15s; }
 .evt-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-lg); }
 .evt-card .ic { width: 2.75rem; height: 2.75rem; flex: none; display: flex; align-items: center; justify-content: center; border-radius: 0.875rem; font-size: 1.375rem; }
-.evt-card.daily .ic { background: #e3f8ef; }
 .evt-card.tour .ic { background: #fff3d6; }
 .evt-card .tx { display: grid; gap: 0.125rem; min-width: 0; }
 .evt-card b { font-family: 'Mitr', 'Prompt', sans-serif; font-weight: 500; font-size: 1.0625rem; }
 .evt-card small { color: var(--muted); font-size: 0.8125rem; }
-#mdDaily .mbox h3, #dyDate { text-align: center; }
-.dy-mine { margin: 0.25rem 0 0.75rem; }
-.dy-new, .dy-done { padding: 0.75rem 0.875rem; border-radius: 0.875rem; background: var(--surface2); border: 1px solid var(--line); display: grid; gap: 0.25rem; font-size: 0.9375rem; }
-.dy-done { background: #e9fbf2; border-color: #a7e9c8; }
-.dy-done b { color: #047857; }
-.dy-done small { color: var(--muted); }
-#dyStart { width: 100%; }
-.dy-h { margin: 1rem 0 0.5rem; }
-.dy-list li { cursor: default; }
-.dy-list .avatar { width: 2rem; height: 2rem; font-size: 0.9375rem; flex: none; }
-.dy-list b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
-.dy-s { font-family: 'Mitr', sans-serif; font-size: 1.0625rem; color: var(--primary-ink); font-variant-numeric: tabular-nums; }
-#dyClose { display: block; margin: 0.25rem auto 0; }
-/* โจทย์ประจำวัน: ลงได้ครั้งเดียว ไม่มีเปลี่ยนเบี้ย/ผ่าน */
-body.puzzle #btnExchange, body.puzzle #btnPass { display: none; }
 /* ---- ทัวร์นาเมนต์ (ผู้เล่น + ผู้ดูแล) ---- */
 #mdTour .mbox h3 { text-align: center; }
 .tv-join { display: flex; gap: 0.5rem; }
@@ -1504,3 +1490,8 @@ body.pj-on { overflow: hidden; }
   .hdr-tiles, .hdr-fx::after { display: none; }
   .hdr-sparks b { opacity: .6; }
 }
+/* โหมดเปลี่ยนเบี้ย (จอแคบ): ปุ่มยืนยัน/ยกเลิกกว้างเท่ากัน */
+#actExchange .btn { flex: 1 1 0; min-width: 0; }
+/* ป้ายแจ้งการเปลี่ยนเบี้ย/ผ่าน/หมดเวลา: ขอบบนของกระดาน (ไม่บังเบี้ยในมือ) */
+.snote { position: absolute; left: 50%; top: 0.625rem; transform: translateX(-50%); z-index: 4; pointer-events: none; max-width: 92%; padding: 0.4375rem 1rem; border-radius: 1.5rem; background: rgba(255, 255, 255, .96); color: var(--text); border: 1px solid var(--line); box-shadow: var(--shadow-lg); font-size: 0.9375rem; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; animation: brkIn .3s ease-out; }
+.snote.out { animation: brkOut .4s ease-in forwards; }

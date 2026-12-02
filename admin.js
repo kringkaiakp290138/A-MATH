@@ -391,8 +391,8 @@
     return Promise.all([DB.get('amath/rooms'), DB.get('amath/chal'), DB.get('amath/freq'), DB.get('amath/live'), DB.get('amath/daily')].map(function (p) { return p.catch(function () { return null; }); }))
       .then(function (r) {
         var rm = r[0] || {}, ch = r[1] || {}, fq = r[2] || {}, lv = r[3] || {}, dy = r[4] || {}, o = {}, n = { rooms: 0, chal: 0, freq: 0, live: 0, daily: 0 };
-        /* โจทย์ประจำวันเก่ากว่า 30 วัน */
-        Object.keys(dy).forEach(function (d) { var t = Date.parse(d + 'T00:00:00'); if (t && now - t > 31 * CLEAN_DAY) { o['amath/daily/' + d] = null; n.daily++; } });
+        /* ยกเลิกโจทย์ประจำวันแล้ว: ลบข้อมูลโจทย์และคะแนนที่ค้างอยู่ทั้งหมด */
+        if (Object.keys(dy).length) { n.daily = Object.keys(dy).length; o['amath/daily'] = null; }
         Object.keys(rm).forEach(function (k) {
           var x = info(k, rm[k] || {}), age = now - (x.created || 0);
           if ((x.st === 'ended' && age > 7 * CLEAN_DAY) || (x.st !== 'ended' && x.created && age > 2 * CLEAN_DAY)) { o[ROOMS + k] = null; n.rooms++; }
@@ -413,7 +413,7 @@
           localStorage.setItem('amath_clean_at', String(now));
           localStorage.setItem('amath_clean_n', JSON.stringify(n));
           paintClean(); if (n.rooms) refresh(); loadLive();
-          if (force) toast('ล้างแล้ว: ห้อง ' + n.rooms + ' · คำท้า ' + n.chal + ' · คำขอเพื่อน ' + n.freq + ' · รายการออนไลน์ค้าง ' + n.live + ' · โจทย์ประจำวันเก่า ' + n.daily + ' วัน');
+          if (force) toast('ล้างแล้ว: ห้อง ' + n.rooms + ' · คำท้า ' + n.chal + ' · คำขอเพื่อน ' + n.freq + ' · รายการออนไลน์ค้าง ' + n.live + (n.daily ? ' · ข้อมูลโจทย์ประจำวัน ' + n.daily + ' วัน' : ''));
           return n;
         });
       }).catch(function (e) { toast('ล้างข้อมูลไม่สำเร็จ: ' + (e.message || e), true); paintClean(); })
@@ -422,7 +422,7 @@
   function paintClean() {
     var last = +localStorage.getItem('amath_clean_at') || 0, n = {};
     try { n = JSON.parse(localStorage.getItem('amath_clean_n')) || {}; } catch (e) { }
-    $('cnLast').textContent = last ? 'ล้างล่าสุด ' + new Date(last).toLocaleString('th-TH') + ' · ห้อง ' + (n.rooms || 0) + ' · คำท้า ' + (n.chal || 0) + ' · คำขอเพื่อน ' + (n.freq || 0) + ' · ออนไลน์ค้าง ' + (n.live || 0) + ' · โจทย์เก่า ' + (n.daily || 0) + ' วัน' : 'ยังไม่เคยล้าง';
+    $('cnLast').textContent = last ? 'ล้างล่าสุด ' + new Date(last).toLocaleString('th-TH') + ' · ห้อง ' + (n.rooms || 0) + ' · คำท้า ' + (n.chal || 0) + ' · คำขอเพื่อน ' + (n.freq || 0) + ' · ออนไลน์ค้าง ' + (n.live || 0) + ((n.daily || 0) ? ' · ข้อมูลโจทย์ประจำวัน ' + n.daily + ' วัน' : '') : 'ยังไม่เคยล้าง';
   }
 
   /* ---------------- ทัวร์นาเมนต์ (ข้อ 5) ----------------
