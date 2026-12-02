@@ -25,7 +25,9 @@
   <!-- ================= หน้าแรก ================= -->
   <section id="scrHome" class="screen">
     <div class="home">
-      <header class="hero card glow">
+      <header class="hero card glow hdr-fx">
+        <div class="hdr-tiles" aria-hidden="true"><i style="--x:3%;--d:0s;--t:6.5s">7</i><i style="--x:10%;--d:-2s;--t:7.5s">+</i><i style="--x:17%;--d:-4s;--t:9s">12</i><i style="--x:23%;--d:-2.5s;--t:8.5s">3</i><i style="--x:77%;--d:-1s;--t:6s">=</i><i style="--x:83%;--d:-3s;--t:8s">×</i><i style="--x:89%;--d:-1.5s;--t:9.5s">15</i><i style="--x:95%;--d:-5s;--t:7s">÷</i><i style="--x:6%;--d:-3.5s;--t:7.8s">9</i><i style="--x:92%;--d:-6s;--t:6.8s">−</i></div>
+        <div class="hdr-sparks" aria-hidden="true"><b style="--x:48%;--y:81%;--d:-2.5s;--s:0.88"></b><b style="--x:10%;--y:68%;--d:-0.8s;--s:1.25"></b><b style="--x:74%;--y:16%;--d:-2.4s;--s:1.33"></b><b style="--x:53%;--y:12%;--d:-2.0s;--s:1.25"></b><b style="--x:49%;--y:8%;--d:-2.3s;--s:1.23"></b><b style="--x:3%;--y:57%;--d:-2.3s;--s:0.87"></b><b style="--x:85%;--y:70%;--d:-0.6s;--s:1.26"></b><b style="--x:24%;--y:59%;--d:-0.5s;--s:1.00"></b><b style="--x:27%;--y:42%;--d:-1.9s;--s:1.36"></b><b style="--x:30%;--y:77%;--d:-0.6s;--s:1.23"></b><b style="--x:72%;--y:21%;--d:-2.8s;--s:1.02"></b><b style="--x:23%;--y:57%;--d:-0.5s;--s:1.40"></b><b style="--x:66%;--y:30%;--d:-2.1s;--s:1.02"></b><b style="--x:26%;--y:13%;--d:-2.7s;--s:1.17"></b></div>
         <div class="logo">
           <span class="lt" style="--i:0">A</span><span class="lt op" style="--i:1">−</span><span class="lt" style="--i:2">M</span><span class="lt" style="--i:3">A</span><span class="lt" style="--i:4">T</span><span class="lt" style="--i:5">H</span>
         </div>
@@ -187,7 +189,10 @@
 
   <!-- ================= หน้าเล่น ================= -->
   <section id="scrGame" class="screen hidden">
-    <header class="gbar">
+    <header class="gbar hdr-fx">
+      <div class="hdr-tiles sm" aria-hidden="true"><i style="--x:18%;--d:0s;--t:7s">8</i><i style="--x:34%;--d:-2s;--t:8s">+</i><i style="--x:52%;--d:-4s;--t:7.5s">=</i><i style="--x:70%;--d:-1s;--t:9s">×</i><i style="--x:86%;--d:-3s;--t:8.5s">5</i></div>
+      <div class="hdr-sparks" aria-hidden="true"><b style="--x:74%;--y:9%;--d:-1.4s;--s:1.02"></b><b style="--x:72%;--y:61%;--d:-2.1s;--s:0.68"></b><b style="--x:82%;--y:16%;--d:-1.0s;--s:0.80"></b><b style="--x:76%;--y:34%;--d:-0.1s;--s:1.06"></b><b style="--x:9%;--y:82%;--d:-1.7s;--s:0.91"></b><b style="--x:6%;--y:27%;--d:-1.2s;--s:0.80"></b><b style="--x:15%;--y:86%;--d:-0.6s;--s:0.77"></b><b style="--x:26%;--y:57%;--d:-0.4s;--s:1.14"></b></div>
+      <span class="gbrand" aria-hidden="true"><i>A</i><i class="op">−</i><i>M</i><i>A</i><i>T</i><i>H</i></span>
       <button id="btnMenu" class="icon" title="เมนู">☰</button>
       <div class="gcode"><span id="gMode" class="chip">ห้อง</span> <b id="gCode"></b> <span id="gLv" class="chip lvchip" title="ระดับ A-MATH"></span></div>
       <div class="spacer"></div>
@@ -215,7 +220,11 @@
           <button id="btnZoom" class="btn tiny ghost zoombtn">ขยายกระดาน</button>
           <div id="stageLoad" class="stage-load hidden"><div class="loadbox"><div class="lt"></div><div class="lb"><i></i></div></div></div>
         </div>
-        <div id="gStatus" class="gstatus"></div>
+        <div class="gstatus-row">
+          <div id="gStatus" class="gstatus"></div>
+          <button id="btnReact" class="react-btn hidden" title="ส่งอีโมจิ" aria-label="ส่งอีโมจิ">😊</button>
+          <div id="reactPop" class="react-pop hidden"></div>
+        </div>
         <div id="playArea">
           <div id="rack" class="rack"></div>
           <div id="actPlay" class="actions">
@@ -426,8 +435,12 @@
         <select id="pfSt"><option value="na">ไม่ระบุ</option><option value="single">โสด</option><option value="married">แต่งงานแล้ว</option></select>
       </label>
     </div>
+    <label id="pfClsWrap" class="fld">ห้องเรียน<select id="pfCls"></select></label>
     <label class="switch"><input type="checkbox" id="pfShowRole"><span class="sl"></span><span>แสดงตำแหน่งให้คนอื่นเห็น</span></label>
     <label class="switch"><input type="checkbox" id="pfShowSt"><span class="sl"></span><span>แสดงสถานภาพให้คนอื่นเห็น</span></label>
+    <details class="pf-how pf-bd" open><summary>🎖️ เหรียญรางวัล <span id="pfBdN" class="chip"></span></summary>
+      <div id="pfBadges" class="bd-grid"></div>
+    </details>
     <details class="pf-how"><summary>วิธีได้ XP</summary>
       <p class="hint left">เล่นจบเกม +20 · ชนะ +30 · คะแนนทุก 10 แต้ม +1 (ไม่เกิน 50) · บิงโกครั้งละ +10 (ไม่เกิน 3 ครั้ง)<br>เกมกับบอทได้ครึ่งเดียว · ยอมแพ้ ออกเกิน 5 นาที หรือลงสมการไม่ถึง 2 ครั้ง ไม่ได้ XP</p>
     </details>
@@ -443,6 +456,11 @@
 <div id="mdRank" class="modal hidden">
   <div class="mbox tall">
     <h3>🏆 อันดับผู้เล่น</h3>
+    <div class="rk-top">
+      <div id="rkPer" class="seg rk-per"><button data-per="all" class="on">ตลอดกาล</button><button data-per="month">เดือนนี้</button></div>
+      <select id="rkCls" class="rk-cls hidden" aria-label="ห้องเรียน"></select>
+    </div>
+    <p id="rkMonth" class="hint"></p>
     <div id="rkTabs" class="seg">
       <button data-r="" class="on">ทั้งหมด</button><button data-r="teacher">ครู</button><button data-r="student">นักเรียน/นักศึกษา</button><button data-r="general">บุคคลทั่วไป</button>
     </div>
@@ -464,6 +482,7 @@
       <div class="stat"><span class="n" id="usW">0</span><span class="l">ชนะ</span></div>
       <div class="stat"><span class="n" id="usB">0</span><span class="l">คะแนนสูงสุด</span></div>
     </div>
+    <div id="usBadges" class="bd-grid mini hidden"></div>
     <p id="usOn" class="us-on hidden"></p>
     <div id="usActs" class="us-acts"></div>
     <button id="usClose" class="btn link">ปิด</button>

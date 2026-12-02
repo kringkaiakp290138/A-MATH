@@ -30,6 +30,7 @@
       set: function (p, v) { return db.ref(p).set(v); },
       update: function (o) { return db.ref().update(o); },
       tx: function (p, fn) { return db.ref(p).transaction(fn, null, false).then(function (r) { return { committed: r.committed, val: r.snapshot.val() }; }); },
+      watch: function (p, cb) { var ref = db.ref(p), f = function (s) { cb(s.val()); }; ref.on('value', f); return function () { ref.off('value', f); }; },
       now: function () { return Date.now(); }
     };
   }
@@ -59,6 +60,12 @@
       set: function (p, v) { var t = load(); setAt(t, p, v); save(t); return Promise.resolve(); },
       update: function (o) { var t = load(); Object.keys(o).forEach(function (p) { setAt(t, p, o[p]); }); save(t); return Promise.resolve(); },
       tx: function (p, fn) { var t = load(), cur = getAt(t, p), r = fn(cur); if (r === undefined) return Promise.resolve({ committed: false, val: cur }); setAt(t, p, r); save(t); return Promise.resolve({ committed: true, val: getAt(t, p) }); },
+      watch: function (p, cb) {
+        var last = null, f = function () { var v = getAt(load(), p), j = JSON.stringify(v); if (j !== last) { last = j; cb(v); } };
+        window.addEventListener('storage', f); var bc = null;
+        try { if ('BroadcastChannel' in window) { bc = new BroadcastChannel('amath_local'); bc.onmessage = f; } } catch (e) { }
+        f(); return function () { window.removeEventListener('storage', f); if (bc) bc.close(); };
+      },
       now: function () { return Date.now(); }
     };
     /* หน้าเกมในโหมดนี้ใช้รหัสผู้ใช้ประจำแท็บ: ส่งต่อให้แท็บที่เปิดจากหน้านี้เป็นคนเดียวกัน */
@@ -115,6 +122,7 @@
       $('lmMax').value = clampLive(c && c.maxLive);
       OPTS.roles = (c && c.roles) || JSON.parse(JSON.stringify(DEF_OPTS.roles));
       OPTS.statuses = (c && c.statuses) || JSON.parse(JSON.stringify(DEF_OPTS.statuses));
+      OPTS.classes = (c && c.classes) || {};
       renderOpts();
     });
   }
@@ -131,10 +139,10 @@
     roles: { teacher: { label: 'ครู', o: 1 }, student: { label: 'นักเรียน/นักศึกษา', o: 2 }, general: { label: 'บุคคลทั่วไป', o: 3 } },
     statuses: { single: { label: 'โสด', o: 1 }, married: { label: 'แต่งงานแล้ว', o: 2 } }
   };
-  var OPTS = { roles: null, statuses: null };
+  var OPTS = { roles: null, statuses: null, classes: null };
   function optKeys(o) { return Object.keys(o || {}).sort(function (a, b) { return (o[a].o || 0) - (o[b].o || 0); }); }
   function renderOpts() {
-    [['roles', 'opRoles'], ['statuses', 'opSts']].forEach(function (x) {
+    [['roles', 'opRoles'], ['statuses', 'opSts'], ['classes', 'opCls']].forEach(function (x) {
       var o = OPTS[x[0]] || {};
       $(x[1]).innerHTML = optKeys(o).map(function (k) { return '<span class="op-chip">' + esc(o[k].label) + '<button type="button" data-kind="' + x[0] + '" data-k="' + esc(k) + '" title="ลบ">✕</button></span>'; }).join('') ||
         '<span class="hint">ยังไม่มีตัวเลือก</span>';
@@ -563,6 +571,90 @@
     }
   }
 
+  /* ---------------- จอฉายหลายห้อง (ข้อ 13) ----------------
+     ครูเลือกห้องที่กำลังแข่งได้สูงสุด 4 ห้อง แสดงกระดาน คะแนน ตาที่กำลังเล่น และตาล่าสุดของทุกห้องพร้อมกันแบบสด
+     ใช้ฉายขึ้นจอโปรเจกเตอร์ (กดเต็มจอได้) · อ่านอย่างเดียว ไม่แตะต้องเกม */
+  var PJ = { sel: [], off: {}, rooms: {}, timer: null }, AM = window.AMATH;
+  function openProjector() {
+    $('pjWrap').classList.remove('hidden'); document.body.classList.add('pj-on');
+    DB.get(ROOMS.replace(/\/$/, '')).then(function (v) {
+      var all = v || {}, live = Object.keys(all).filter(function (k) { var x = info(k, all[k] || {}); return x.st === 'playing' || x.st === 'lobby'; });
+      PJ.sel = PJ.sel.filter(function (k) { return live.indexOf(k) >= 0; });
+      if (!PJ.sel.length) PJ.sel = live.filter(function (k) { return info(k, all[k]).st === 'playing'; }).slice(0, 4);
+      pjPicker(all, live); pjListen();
+    });
+    clearInterval(PJ.timer); PJ.timer = setInterval(pjTick, 1000);
+  }
+  function closeProjector() {
+    $('pjWrap').classList.add('hidden'); document.body.classList.remove('pj-on');
+    Object.keys(PJ.off).forEach(function (k) { PJ.off[k](); }); PJ.off = {}; clearInterval(PJ.timer);
+    if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(function () { });
+  }
+  function pjPicker(all, live) {
+    $('pjPick').innerHTML = live.length ? live.map(function (k) {
+      var x = info(k, all[k] || {}), on = PJ.sel.indexOf(k) >= 0;
+      return '<button class="pj-chip' + (on ? ' on' : '') + '" data-pj="' + esc(k) + '"><b>' + esc(k) + '</b> ' + esc(x.humans.join(', ') || '-') + (x.st === 'lobby' ? ' <small>(รอเริ่ม)</small>' : '') + '</button>';
+    }).join('') : '<span class="hint">ยังไม่มีห้องที่กำลังแข่ง</span>';
+  }
+  function pjListen() {
+    Object.keys(PJ.off).forEach(function (k) { if (PJ.sel.indexOf(k) < 0) { PJ.off[k](); delete PJ.off[k]; delete PJ.rooms[k]; } });
+    PJ.sel.forEach(function (k) { if (!PJ.off[k]) PJ.off[k] = DB.watch(ROOMS + k, function (r) { PJ.rooms[k] = r; pjPaint(); }); });
+    pjPaint();
+  }
+  function pjPaint() {
+    var n = PJ.sel.length;
+    $('pjGrid').className = 'pj-grid n' + n;
+    $('pjGrid').innerHTML = n ? PJ.sel.map(function (k) { return '<section class="pj-room" data-room="' + esc(k) + '">' + pjRoom(k, PJ.rooms[k]) + '</section>'; }).join('') : '<p class="pj-empty">เลือกห้องที่ต้องการฉายจากด้านบน (สูงสุด 4 ห้อง)</p>';
+  }
+  function pjName(r, u) { var p = (r.players || {})[u] || {}; return p.name || (p.bot ? 'บอท' : '?'); }
+  function pjRoom(k, r) {
+    if (!r) return '<div class="pj-h"><b>ห้อง ' + esc(k) + '</b></div><p class="pj-empty">กำลังโหลด…</p>';
+    var m = r.meta || {}, g = r.game, title = '<div class="pj-h"><b>ห้อง ' + esc(k) + '</b><span>' + esc(m.chalN || (m.organizer ? 'ผู้คุมเกม: ' + (m.hostName || '') : '')) + '</span><span class="pj-lv">' + (m.level === 'primary' ? 'ประถม' : 'มัธยม') + '</span></div>';
+    if (!g || m.status === 'lobby') return title + '<p class="pj-empty">รอเริ่มเกม · ' + Object.keys(r.players || {}).map(function (u) { return esc(pjName(r, u)); }).join(', ') + '</p>';
+    var order = AM.arr(g.order), board = g.board || {}, hot = {}, last = g.last || null;
+    if (last && last.type === 'play') AM.arr(last.cells).forEach(function (c) { hot[c] = 1; });
+    var cells = '';
+    for (var rr = 0; rr < 15; rr++) for (var c = 0; c < 15; c++) {
+      var key = rr + '_' + c, t = board[key];
+      cells += '<i class="' + AM.premium(rr, c) + (t ? ' t' : '') + (hot[key] ? ' hot' : '') + '">' + (t ? esc(AM.show(t.f)) : '') + '</i>';
+    }
+    var lead = Math.max.apply(null, order.map(function (u) { return (g.scores || {})[u] || 0; }));
+    var pls = order.map(function (u, i) {
+      var sc = (g.scores || {})[u] || 0, turn = !g.over && g.turn === i, gone = g.gone && g.gone[u];
+      return '<div class="pj-p' + (turn ? ' turn' : '') + (gone ? ' gone' : '') + (g.over && sc === lead ? ' win' : '') + '"><span class="nm">' + (g.over && sc === lead ? '🏆 ' : turn ? '▶ ' : '') + esc(pjName(r, u)) + '</span><b>' + sc + '</b>' + (turn ? '<small class="pj-clk" data-ts="' + (+g.turnStart || 0) + '" data-lim="' + ((m.timeMode === 'total' ? 0 : (m.timeLimit || 180)) * 1000) + '"></small>' : '') + '</div>';
+    }).join('');
+    var lastTxt = '';
+    if (last) {
+      var who = esc(pjName(r, last.uid));
+      lastTxt = last.type === 'play' ? who + ' ลง <b>' + esc(last.text || '') + '</b> +' + (last.score || 0) + (last.bingo ? ' 🎉 บิงโก' : '') : last.type === 'exchange' ? who + ' เปลี่ยนเบี้ย' : last.type === 'resign' ? who + ' ยอมแพ้' : who + ' ผ่าน';
+    }
+    return title + '<div class="pj-body"><div class="pj-board">' + cells + '</div><div class="pj-side">' + pls +
+      '<p class="pj-last">' + (g.over ? '<b>จบเกมแล้ว</b><br>' : '') + (lastTxt || 'เริ่มเกม') + '</p><p class="pj-bag">เบี้ยในถุง ' + (g.bagCount != null ? g.bagCount : '-') + ' ตัว · ตาที่ ' + ((g.moveNo || 0) + 1) + '</p></div></div>';
+  }
+  function pjTick() {
+    Array.prototype.forEach.call(document.querySelectorAll('#pjGrid .pj-clk'), function (el) {
+      var ts = +el.dataset.ts, lim = +el.dataset.lim; if (!ts) return;
+      var s = Math.max(0, Math.round(((lim ? ts + lim : Date.now() + 0) - Date.now()) / 1000));
+      if (!lim) s = Math.round((Date.now() - ts) / 1000);
+      el.textContent = (lim ? '⏱ ' : '⏳ ') + Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2);
+      el.classList.toggle('low', !!lim && s <= 30);
+    });
+  }
+  function bindProjector() {
+    $('pjOpen').onclick = openProjector;
+    $('pjClose').onclick = closeProjector;
+    $('pjFull').onclick = function () { var el = $('pjWrap'); if (document.fullscreenElement) document.exitFullscreen(); else if (el.requestFullscreen) el.requestFullscreen().catch(function () { toast('เบราว์เซอร์นี้เปิดเต็มจอไม่ได้ กด F11 แทน', true); }); };
+    $('pjPick').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-pj]'); if (!b) return;
+      var k = b.dataset.pj, i = PJ.sel.indexOf(k);
+      if (i >= 0) PJ.sel.splice(i, 1);
+      else { if (PJ.sel.length >= 4) { toast('ฉายได้สูงสุด 4 ห้อง เอาห้องอื่นออกก่อน', true); return; } PJ.sel.push(k); }
+      b.classList.toggle('on', i < 0); pjListen();
+    });
+    $('pjReload').onclick = openProjector;
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('pjWrap').classList.contains('hidden') && !document.fullscreenElement) closeProjector(); });
+  }
+
   /* ---------------- เริ่มต้น ---------------- */
   if (DB.local) { $('admMode').textContent = 'โหมดทดลองในเครื่อง: เข้าสู่ระบบด้วยอีเมลและรหัสผ่านอะไรก็ได้'; show('admMode', true); $('lgHint').textContent = 'ยังไม่ได้ใส่ค่าเชื่อมต่อ Firebase จึงทดลองได้เฉพาะในเครื่องนี้'; }
   $('lgGo').onclick = login;
@@ -574,6 +666,7 @@
   $('stRefresh').onclick = function () { refresh(); loadLive(); };
   $('lmSave').onclick = saveLive;
   $('cnRun').onclick = function () { cleanOld(true); };
+  bindProjector();
   $('mbRefresh').onclick = loadMembers;
   $('toNew').onclick = function () { showToForm($('toForm').classList.contains('hidden')); };
   $('toCancel').onclick = function () { showToForm(false); };
@@ -590,9 +683,11 @@
   $('mbList').addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.classList.contains('mb-name')) { var row = e.target.closest('[data-p]'); mbAction(row.dataset.p, 'saveName'); } });
   $('opRoleAdd').onclick = function () { addOpt('roles', 'opRoleNew'); };
   $('opStAdd').onclick = function () { addOpt('statuses', 'opStNew'); };
+  $('opClsAdd').onclick = function () { addOpt('classes', 'opClsNew'); };
+  $('opClsNew').addEventListener('keydown', function (e) { if (e.key === 'Enter') addOpt('classes', 'opClsNew'); });
   $('opRoleNew').addEventListener('keydown', function (e) { if (e.key === 'Enter') addOpt('roles', 'opRoleNew'); });
   $('opStNew').addEventListener('keydown', function (e) { if (e.key === 'Enter') addOpt('statuses', 'opStNew'); });
-  [$('opRoles'), $('opSts')].forEach(function (box) {
+  [$('opRoles'), $('opSts'), $('opCls')].forEach(function (box) {
     box.addEventListener('click', function (e) { var b = e.target.closest('[data-k]'); if (b) delOpt(b.dataset.kind, b.dataset.k, b); });
   });
   $('rmList').addEventListener('click', function (e) {

@@ -570,7 +570,7 @@
     document.body.classList.toggle('organizer', !!S.org);
     if (room.meta.status === 'lobby') { show('scrLobby'); renderLobby(); }
     else { show('scrGame'); renderGame(); }
-    updateChatUI();
+    updateChatUI(); paintReacts(room);
   }
 
   /* ---------- ห้องผู้คุมเกม: คนสร้างไม่ลงเล่น แต่คุมการตั้งค่า เริ่มเกม และรับชม ---------- */
@@ -1212,6 +1212,48 @@
     tick();
   }
 
+  /* ---------------- อีโมจิระหว่างเกม (ข้อ 12) ----------------
+     ผู้เล่นกดส่งอีโมจิ → amath/rooms/{code}/react/{uid} = {e, t} · ทุกเครื่องแสดงลอยขึ้นที่ชื่อผู้ส่ง (ส่งได้ทุก 2.5 วินาที) */
+  var REACTS = ['👍', '👏', '😄', '😮', '🤔', '😅', '🔥', '🎉'], RX = { seen: {}, code: null, last: 0 };
+  function reactOK() { return !!(S.room && S.code && !S.solo && !S.watch && !(S.room.meta && S.room.meta.puzzle) && S.room.players && S.room.players[S.uid]); }
+  function paintReacts(room) {
+    var on = reactOK() && room.meta.status !== 'lobby';
+    $('btnReact').classList.toggle('hidden', !on);
+    if (!on) $('reactPop').classList.add('hidden');
+    var rx = room.react || {}, now = D().now(), first = RX.code !== S.code;
+    if (first) { RX.code = S.code; RX.seen = {}; }
+    Object.keys(rx).forEach(function (u) {
+      var x = rx[u] || {}, t = +x.t || 0;
+      if (t <= (RX.seen[u] || 0)) return;
+      RX.seen[u] = t;
+      if (first || now - t > 8000 || REACTS.indexOf(x.e) < 0) return;
+      showReact(u, x.e);
+    });
+  }
+  function showReact(u, e) {
+    var chip = $('gPlayers').querySelector('[data-u="' + (window.CSS && CSS.escape ? CSS.escape(u) : u) + '"]');
+    if (chip) {
+      var b = document.createElement('span'); b.className = 'rx'; b.textContent = e; chip.appendChild(b);
+      setTimeout(function () { b.remove(); }, 2600);
+    }
+    var fl = document.createElement('div'); fl.className = 'rx-fly'; fl.textContent = e;
+    fl.style.left = (18 + Math.random() * 64) + '%'; $('stage').appendChild(fl);
+    setTimeout(function () { fl.remove(); }, 2400);
+  }
+  function sendReact(e) {
+    if (!reactOK() || REACTS.indexOf(e) < 0) return;
+    var now = Date.now();
+    if (now - RX.last < 2500) { toast('ส่งได้อีกครั้งในอีกสักครู่'); return; }
+    RX.last = now; $('reactPop').classList.add('hidden');
+    D().set(rootP() + S.code + '/react/' + S.uid, { e: e, t: DB.ts() }).catch(function (err) { console.warn(err); });
+  }
+  function bindReact() {
+    $('reactPop').innerHTML = REACTS.map(function (e) { return '<button type="button" data-rx="' + e + '">' + e + '</button>'; }).join('');
+    $('btnReact').onclick = function (ev) { ev.stopPropagation(); $('reactPop').classList.toggle('hidden'); };
+    $('reactPop').addEventListener('click', function (ev) { var b = ev.target.closest('[data-rx]'); if (b) sendReact(b.dataset.rx); });
+    document.addEventListener('pointerdown', function (ev) { if (!ev.target.closest('#reactPop, #btnReact')) $('reactPop').classList.add('hidden'); });
+  }
+
   /* ---------------- ทัวร์นาเมนต์ฝั่งผู้เล่น (ข้อ 5) ----------------
      สมัครด้วยรหัส 6 ตัวจากครู (amath/tcode/{รหัส} → amath/tour/{tid}/ent/{pid}) · ดูตารางคะแนน คู่แข่งแต่ละรอบ
      คู่ของฉันในรอบปัจจุบัน → ปุ่ม "เข้าห้องแข่ง" (ใช้ระบบนัดแข่งเดิม: amath/chal/{tid_รอบ_คู่}) · จบเกมแล้วส่งผลเข้าทัวร์นาเมนต์ */
@@ -1255,6 +1297,7 @@
     h += '<div class="tv-head"><h4>' + esc(t.name) + '</h4><small>' + esc(TOUR.FMT[t.fmt] || t.fmt) + ' · ' + lvText(t.lv) + ' · ' + esc(timeTextOf(t.time, t.lv).replace(lvText(t.lv) + ' · ', '')) + '</small></div>';
     if (t.st === 'reg') h += '<p class="tv-note">รอครูเริ่มรอบแรก · ตอนนี้มีผู้สมัคร ' + Object.keys(t.ent || {}).length + ' คน' + ((t.ent || {})[me] && t.open ? ' · <button class="btn link danger" data-tva="leave">ถอนตัว</button>' : '') + '</p>';
     if (t.st === 'done') h += '<p class="tv-note champ">🏆 ผู้ชนะ: <b>' + esc(((t.ent || {})[champ] || {}).n || '-') + '</b></p>';
+    if (t.st === 'done' && champ && champ === me && !bdHas(ME, 'tc')) giveBadge(['tc']);
     /* คู่ของฉันในรอบปัจจุบัน */
     if (t.st === 'run' && cur) {
       var my = TOUR.matches(t, cur).filter(function (m) { return m.a === me || m.b === me; })[0];
@@ -1416,6 +1459,13 @@
     var lg = A.arr(gm.log).filter(function (e) { return e.uid === S.uid && e.type === 'play'; })[0]; if (lg) eq = lg.text;
     var loc = dyLocal(pz.d, pz.lv) || {}, first = !loc.done && !!last;
     if (first) { loc.done = { s: s, eq: eq, at: Date.now() }; dySetLocal(pz.d, pz.lv, loc); }
+    if (first && ME) {
+      /* นับวันที่ส่งโจทย์ (เหรียญนักไขโจทย์) */
+      var mm = clone(ME); mm.dz = (mm.dz || 0) + 1; var nb = bdNew(mm), od = {};
+      od['amath/mem/' + ME.pid + '/dz'] = mm.dz;
+      if (nb[0].length) { od['amath/mem/' + ME.pid + '/bd'] = nb[1]; od['amath/ranks/' + ME.pid + '/bd'] = nb[1]; }
+      DB.update(od).then(function () { ME.dz = mm.dz; if (nb[0].length) { ME.bd = nb[1]; setTimeout(function () { bdToast(nb[0]); }, 2600); } }, function (e) { console.warn(e); });
+    }
     var send = first && ME ? DB.tx('amath/daily/' + pz.d + '/' + pz.lv + '/sc/' + ME.pid, function (cur) { return cur ? undefined : { n: ME.name, s: s, eq: String(eq).slice(0, 80), at: DB.ts() }; }).catch(function () { }) : Promise.resolve();
     var code0 = S.code;
     setTimeout(function () {
@@ -2225,7 +2275,7 @@
     roles: { teacher: { label: 'ครู', o: 1 }, student: { label: 'นักเรียน/นักศึกษา', o: 2 }, general: { label: 'บุคคลทั่วไป', o: 3 } },
     statuses: { single: { label: 'โสด', o: 1 }, married: { label: 'แต่งงานแล้ว', o: 2 } }
   };
-  var ROLES = {}, STATUS = {}, ROLE_KEYS = [], ST_KEYS = [];
+  var ROLES = {}, STATUS = {}, ROLE_KEYS = [], ST_KEYS = [], CLASSES = {}, CLS_KEYS = [];
   function optOrder(o) { return Object.keys(o || {}).filter(function (k) { return o[k] && o[k].label; }).sort(function (a, b) { return (o[a].o || 0) - (o[b].o || 0); }); }
   function applyOpts(cfg) {
     var r = (cfg && cfg.roles) || DEF_OPTS.roles, st = (cfg && cfg.statuses) || DEF_OPTS.statuses;
@@ -2238,16 +2288,23 @@
     $('suRole').value = ROLES[su] ? su : ROLES.student ? 'student' : (ROLE_KEYS[0] || '');
     $('rkTabs').innerHTML = '<button data-r="" class="' + (!RK.role ? 'on' : '') + '">ทั้งหมด</button>' + ROLE_KEYS.map(function (k) { return '<button data-r="' + esc(k) + '" class="' + (RK.role === k ? 'on' : '') + '">' + esc(ROLES[k]) + '</button>'; }).join('');
     if (RK.role && !ROLES[RK.role]) RK.role = '';
+    /* ห้องเรียน: ผู้ดูแลกำหนดรายการเอง (ไม่มี = ซ่อนช่องห้องเรียน) */
+    var cl = (cfg && cfg.classes) || {};
+    CLS_KEYS = optOrder(cl); CLASSES = {}; CLS_KEYS.forEach(function (k) { CLASSES[k] = cl[k].label; });
+    $('rkCls').innerHTML = '<option value="">ทุกห้องเรียน</option>' + CLS_KEYS.map(function (k) { return opt(k, CLASSES[k]); }).join('');
+    if (RK.cls && !CLASSES[RK.cls]) RK.cls = '';
+    $('rkCls').value = RK.cls || ''; $('rkCls').classList.toggle('hidden', !CLS_KEYS.length);
     if (ME) paintMe();
   }
   /* ชื่อที่แสดง: ตัวเลือกที่ผู้ดูแลลบไปแล้วแสดงเป็น "ไม่ระบุ" */
   function roleLabel(k) { return !k ? '' : ROLES[k] || 'ไม่ระบุ'; }
+  function clsLabel(k) { return !k ? '' : CLASSES[k] || ''; }
   function stLabel(k) { return !k || k === 'na' ? '' : STATUS[k] || 'ไม่ระบุ'; }
   var AVS = [['🦊', '#ffb27a', '#ff7a45'], ['🐼', '#b4bfd2', '#6f7d97'], ['🐯', '#ffd27a', '#f2a01f'], ['🐸', '#86e3a0', '#2fae5a'],
     ['🐙', '#ffa3c2', '#e8507f'], ['🦉', '#d3b08c', '#9a7552'], ['🐨', '#c1cddd', '#7f90a8'], ['🐵', '#e7bd92', '#b07a4a'],
     ['🦄', '#d6b8ff', '#9b6bff'], ['🐧', '#9cc8ff', '#3a7ee8'], ['🐢', '#8ee0bd', '#2fa57a'], ['🦁', '#ffdc85', '#e8a400'],
     ['🐰', '#ffd0e1', '#f28bb0'], ['🐶', '#ecc7a1', '#c08a55'], ['🐱', '#ffc59a', '#f0803c'], ['🐻', '#d3ad8e', '#8f6446']];
-  var ME = null, avCache = {}, PF = null, RK = { list: [], role: '' };
+  var ME = null, avCache = {}, PF = null, RK = { list: [], role: '', cls: '', per: 'all', mlist: null };
 
   function cleanName(n) { return String(n || '').trim().replace(/\s+/g, ' ').slice(0, 16); }
   function nkey(n) { return cleanName(n).toLowerCase(); }
@@ -2477,6 +2534,12 @@
       RK.role = b.dataset.r; Array.prototype.forEach.call($('rkTabs').children, function (x) { x.classList.toggle('on', x === b); }); renderRank();
     };
     $('rkList').onclick = function (e) { var li = e.target.closest('[data-p]'); if (li) openUser(li.dataset.p); };
+    $('rkPer').onclick = function (e) {
+      var b = e.target.closest('[data-per]'); if (!b) return;
+      RK.per = b.dataset.per; paintRkPer();
+      if (RK.per === 'month' && !RK.mlist) loadMonth(); else renderRank();
+    };
+    $('rkCls').onchange = function () { RK.cls = $('rkCls').value; renderRank(); };
     $('rkClose').onclick = function () { modal('mdRank', false); accIdle(); };
     $('usClose').onclick = function () { modal('mdUser', false); };
   }
@@ -2518,6 +2581,9 @@
     $('pfRole').innerHTML = (ME.role && !ROLES[ME.role] ? opt(ME.role, 'ไม่ระบุ (ตัวเลือกเดิมถูกยกเลิก โปรดเลือกใหม่)') : '') + ROLE_KEYS.map(function (k) { return opt(k, ROLES[k]); }).join('');
     $('pfSt').innerHTML = opt('na', 'ไม่ระบุ') + (ME.st && ME.st !== 'na' && !STATUS[ME.st] ? opt(ME.st, 'ไม่ระบุ (ตัวเลือกเดิมถูกยกเลิก)') : '') + ST_KEYS.map(function (k) { return opt(k, STATUS[k]); }).join('');
     $('pfRole').value = ME.role || ROLE_KEYS[0] || ''; $('pfSt').value = ME.st || 'na';
+    $('pfCls').innerHTML = opt('', 'ไม่ระบุ') + (ME.cls && !CLASSES[ME.cls] ? opt(ME.cls, 'ไม่ระบุ (ห้องเดิมถูกยกเลิก)') : '') + CLS_KEYS.map(function (k) { return opt(k, CLASSES[k]); }).join('');
+    $('pfCls').value = ME.cls || ''; $('pfClsWrap').classList.toggle('hidden', !CLS_KEYS.length && !ME.cls);
+    $('pfBadges').innerHTML = badgeGrid(ME, true); $('pfBdN').textContent = bdList(ME).length + '/' + BADGES.length;
     $('pfShowRole').checked = ME.showRole !== false; $('pfShowSt').checked = !!ME.showSt;
     paintLv($('pfLv'), $('pfXpBar'), $('pfXp'), ME.xp || 0);
     $('pfMsg').textContent = ''; $('pfAvatar').dataset.tp = ME.pid; paintPf(); applyTop(); modal('mdProfile', true);
@@ -2531,6 +2597,9 @@
     var r = { n: m.name, xp: m.xp || 0, g: m.g || 0, w: m.w || 0, b: m.b || 0, av: m.av, avv: m.avv || 0 };
     if (m.showRole !== false && m.role) r.r = m.role;
     if (m.showSt && m.st && m.st !== 'na') r.s = m.st;
+    if (m.cls) r.c = m.cls;
+    if (m.mk) { r.mk = m.mk; r.mx = m.mx || 0; }
+    if (m.bd) r.bd = m.bd;
     return r;
   }
   function saveProfile() {
@@ -2540,7 +2609,8 @@
     var m = clone(ME), pid = ME.pid, o = {}, P = 'amath/mem/' + pid + '/', oldKey = nkey(ME.name), key = nkey(name);
     m.name = name; m.role = $('pfRole').value; m.st = $('pfSt').value; m.showRole = $('pfShowRole').checked; m.showSt = $('pfShowSt').checked;
     m.av = PF.av; if (PF.img) m.avv = Date.now();
-    ['name', 'role', 'st', 'showRole', 'showSt', 'av', 'avv'].forEach(function (k) { o[P + k] = m[k]; });
+    m.cls = $('pfCls').value || '';
+    ['name', 'role', 'st', 'showRole', 'showSt', 'av', 'avv', 'cls'].forEach(function (k) { o[P + k] = m[k]; });
     o['amath/ranks/' + pid] = rankEntry(m);
     if (PF.img) o['amath/avatars/' + pid] = { s: PF.img.s, l: PF.img.l };
     else if (m.av !== 'img') o['amath/avatars/' + pid] = null;
@@ -2577,8 +2647,13 @@
     var m = clone(ME), pid = ME.pid, P = 'amath/mem/' + pid + '/', R = 'amath/ranks/' + pid + '/', o = {}, before = A.levelOf(m.xp || 0);
     m.xp = (m.xp || 0) + xp; m.g = (m.g || 0) + 1; m.w = (m.w || 0) + (me.rank === 1 && !me.gone ? 1 : 0);
     m.b = Math.min(3000, Math.max(m.b || 0, me.score || 0)); m.bi = (m.bi || 0) + Math.min(10, bi); m.lastGame = key;
+    /* XP เดือนนี้ (ตารางอันดับรายเดือน) */
+    var mk = monthKey(); m.mx = (m.mk === mk ? (m.mx || 0) : 0) + xp; m.mk = mk;
+    var nb = bdNew(m); m.bd = nb[1];
     o[P + 'xp'] = m.xp; o[P + 'g'] = m.g; o[P + 'w'] = m.w; o[P + 'b'] = m.b; o[P + 'bi'] = m.bi; o[P + 'lastGame'] = key; o[P + 'lastXp'] = DB.ts();
-    o[R + 'xp'] = m.xp; o[R + 'g'] = m.g; o[R + 'w'] = m.w; o[R + 'b'] = m.b;
+    o[P + 'mk'] = m.mk; o[P + 'mx'] = m.mx;
+    o[R + 'xp'] = m.xp; o[R + 'g'] = m.g; o[R + 'w'] = m.w; o[R + 'b'] = m.b; o[R + 'mk'] = m.mk; o[R + 'mx'] = m.mx;
+    if (nb[0].length) { o[P + 'bd'] = m.bd; o[R + 'bd'] = m.bd; }
     ME.lastGame = key;
     DB.update(o).then(function () {
       var mid = ME.pid; ME = m; ME.pid = mid; var after = A.levelOf(m.xp);
@@ -2586,22 +2661,87 @@
       T10.dirty = true;
       el.innerHTML = xp ? '⭐ ได้ <b>+' + xp + ' XP</b>' + (after > before ? ' · 🎉 เลื่อนเป็น <b>Lv ' + after + '</b>' : ' · Lv ' + after) : 'เกมนี้ไม่ได้ XP (ยอมแพ้/ออกจากเกม หรือลงสมการไม่ถึง 2 ครั้ง)';
       el.classList.remove('hidden'); if (after > before) SFX.play('bingo');
-      paintMe();
+      paintMe(); if (nb[0].length) setTimeout(function () { bdToast(nb[0]); }, 1200);
     }, function (e) { console.warn(e); el.textContent = 'บันทึก XP ไม่สำเร็จ: ' + accErr(e); el.classList.remove('hidden'); });
   }
 
+  /* ---------------- เหรียญรางวัล (ข้อ 10) ----------------
+     คำนวณจากสถิติของสมาชิก เก็บรายการที่ได้แล้วไว้ที่ mem.bd / ranks.bd (คั่นด้วย ,) เพื่อแสดงให้คนอื่นเห็น */
+  var BADGES = [
+    { id: 'g1', ic: '🎮', n: 'ก้าวแรก', d: 'เล่นจบ 1 เกม', ok: function (m) { return (m.g || 0) >= 1; } },
+    { id: 'g10', ic: '🎯', n: 'นักสู้', d: 'เล่นจบ 10 เกม', ok: function (m) { return (m.g || 0) >= 10; } },
+    { id: 'g50', ic: '🏃', n: 'ขาประจำ', d: 'เล่นจบ 50 เกม', ok: function (m) { return (m.g || 0) >= 50; } },
+    { id: 'w1', ic: '🥇', n: 'ชัยชนะแรก', d: 'ชนะ 1 เกม', ok: function (m) { return (m.w || 0) >= 1; } },
+    { id: 'w10', ic: '🏅', n: 'นักล่าชัยชนะ', d: 'ชนะ 10 เกม', ok: function (m) { return (m.w || 0) >= 10; } },
+    { id: 'w50', ic: '👑', n: 'จอมทัพ', d: 'ชนะ 50 เกม', ok: function (m) { return (m.w || 0) >= 50; } },
+    { id: 'bi1', ic: '💥', n: 'บิงโกแรก', d: 'ลงเบี้ยครบ 8 ตัวในตาเดียว 1 ครั้ง', ok: function (m) { return (m.bi || 0) >= 1; } },
+    { id: 'bi10', ic: '🌟', n: 'ราชาบิงโก', d: 'บิงโกรวม 10 ครั้ง', ok: function (m) { return (m.bi || 0) >= 10; } },
+    { id: 's200', ic: '🔥', n: 'สองร้อย', d: 'ได้ 200 คะแนนขึ้นไปในเกมเดียว', ok: function (m) { return (m.b || 0) >= 200; } },
+    { id: 's400', ic: '☄️', n: 'สี่ร้อย', d: 'ได้ 400 คะแนนขึ้นไปในเกมเดียว', ok: function (m) { return (m.b || 0) >= 400; } },
+    { id: 'lv10', ic: '📈', n: 'Lv 10', d: 'เลื่อนถึง Level 10', ok: function (m) { return A.levelOf(m.xp || 0) >= 10; } },
+    { id: 'lv25', ic: '🚀', n: 'Lv 25', d: 'เลื่อนถึง Level 25', ok: function (m) { return A.levelOf(m.xp || 0) >= 25; } },
+    { id: 'dz1', ic: '🧩', n: 'นักไขโจทย์', d: 'ส่งคะแนนโจทย์ประจำวัน 1 วัน', ok: function (m) { return (m.dz || 0) >= 1; } },
+    { id: 'dz10', ic: '🗓️', n: 'ไขโจทย์ 10 วัน', d: 'ส่งคะแนนโจทย์ประจำวันรวม 10 วัน', ok: function (m) { return (m.dz || 0) >= 10; } },
+    { id: 'tc', ic: '🏆', n: 'แชมป์ทัวร์นาเมนต์', d: 'ชนะเลิศทัวร์นาเมนต์ 1 ครั้ง', ok: function (m) { return bdHas(m, 'tc'); } }
+  ];
+  function bdList(m) { return String((m && m.bd) || '').split(',').filter(Boolean); }
+  function bdHas(m, id) { return bdList(m).indexOf(id) >= 0; }
+  /* เหรียญใหม่ที่ได้จากสถิติล่าสุด → คืน [รายการใหม่, bd ใหม่] */
+  function bdNew(m, extra) {
+    var have = bdList(m), add = [];
+    BADGES.forEach(function (b) { if (have.indexOf(b.id) < 0 && (b.ok(m) || (extra && extra.indexOf(b.id) >= 0))) add.push(b.id); });
+    return [add, have.concat(add).join(',')];
+  }
+  function bdToast(ids) {
+    if (!ids.length) return;
+    var bs = BADGES.filter(function (b) { return ids.indexOf(b.id) >= 0; });
+    toast('🎖️ ได้เหรียญใหม่: ' + bs.map(function (b) { return b.ic + ' ' + b.n; }).join(', '));
+    SFX.play('bingo');
+  }
+  /* ให้เหรียญที่ไม่ได้มาจากการเล่นเกม (เช่น แชมป์ทัวร์นาเมนต์) */
+  function giveBadge(extra) {
+    if (!ME) return Promise.resolve();
+    var nb = bdNew(ME, extra); if (!nb[0].length) return Promise.resolve();
+    var o = {}; o['amath/mem/' + ME.pid + '/bd'] = nb[1]; o['amath/ranks/' + ME.pid + '/bd'] = nb[1];
+    return DB.update(o).then(function () { ME.bd = nb[1]; bdToast(nb[0]); }, function (e) { console.warn(e); });
+  }
+  function badgeGrid(m, all) {
+    var have = bdList(m);
+    return BADGES.filter(function (b) { return all || have.indexOf(b.id) >= 0; }).map(function (b) {
+      var on = have.indexOf(b.id) >= 0;
+      return '<span class="bd' + (on ? ' on' : '') + '" title="' + esc(b.n + ': ' + b.d) + '"><i>' + b.ic + '</i><b>' + esc(b.n) + '</b>' + (all ? '<small>' + esc(b.d) + '</small>' : '') + '</span>';
+    }).join('');
+  }
+  function monthKey(t) { var d = new Date(t || Date.now()); return d.getFullYear() + '-' + pad2(d.getMonth() + 1); }
+
   /* ----- ตารางอันดับ ----- */
   function openRank() {
-    modal('mdRank', true); $('rkList').innerHTML = '<li class="rk-empty">กำลังโหลด…</li>'; $('rkMe').textContent = '';
-    DB.top('amath/ranks', 'xp', 200).then(function (a) { RK.list = a; setTop3(a); renderRank(); }, function (e) { $('rkList').innerHTML = '<li class="rk-empty">โหลดอันดับไม่ได้: ' + esc(accErr(e)) + '</li>'; });
+    modal('mdRank', true); $('rkList').innerHTML = '<li class="rk-empty">กำลังโหลด…</li>'; $('rkMe').textContent = ''; RK.mlist = null;
+    paintRkPer();
+    DB.top('amath/ranks', 'xp', 200).then(function (a) { RK.list = a; setTop3(a); if (RK.per === 'all') renderRank(); }, function (e) { $('rkList').innerHTML = '<li class="rk-empty">โหลดอันดับไม่ได้: ' + esc(accErr(e)) + '</li>'; });
+    if (RK.per === 'month') loadMonth();
+  }
+  /* อันดับเดือนนี้: XP ที่ได้ในเดือนปฏิทินนี้ (เริ่มนับใหม่ทุกวันที่ 1) */
+  function loadMonth() {
+    var mk = monthKey();
+    $('rkList').innerHTML = '<li class="rk-empty">กำลังโหลด…</li>';
+    DB.top('amath/ranks', 'mx', 500).then(function (a) {
+      RK.mlist = a.filter(function (x) { return x.mk === mk && (x.mx || 0) > 0; }).sort(function (p, q) { return (q.mx || 0) - (p.mx || 0); });
+      if (RK.per === 'month') renderRank();
+    }, function (e) { $('rkList').innerHTML = '<li class="rk-empty">โหลดอันดับไม่ได้: ' + esc(accErr(e)) + '</li>'; });
+  }
+  function paintRkPer() {
+    Array.prototype.forEach.call($('rkPer').children, function (b) { b.classList.toggle('on', b.dataset.per === RK.per); });
+    $('rkMonth').textContent = RK.per === 'month' ? 'เดือน' + new Date().toLocaleDateString('th-TH', { month: 'long', year: 'numeric' }) + ' · เริ่มนับใหม่ทุกวันที่ 1' : '';
   }
   function renderRank() {
-    var a = RK.list.filter(function (x) { return !RK.role || x.r === RK.role; }).slice(0, 100);
+    var month = RK.per === 'month', src = month ? (RK.mlist || []) : RK.list;
+    var a = src.filter(function (x) { return (!RK.role || x.r === RK.role) && (!RK.cls || x.c === RK.cls); }).slice(0, 100);
     var mine = ME ? a.map(function (x) { return x.id; }).indexOf(ME.pid) : -1;
-    $('rkList').innerHTML = a.length ? a.map(function (x, i) { return rankRowHTML(x, i, ME && x.id === ME.pid); }).join('')
-      : '<li class="rk-empty">' + (RK.role ? 'ยังไม่มีผู้เล่นในกลุ่มนี้ (หรือผู้เล่นซ่อนตำแหน่งไว้)' : 'ยังไม่มีสมาชิก') + '</li>';
+    $('rkList').innerHTML = a.length ? a.map(function (x, i) { return rankRowHTML(x, i, ME && x.id === ME.pid, month); }).join('')
+      : '<li class="rk-empty">' + (month ? 'เดือนนี้ยังไม่มีใครได้ XP' + (RK.role || RK.cls ? 'ในกลุ่มนี้' : '') : (RK.role || RK.cls) ? 'ยังไม่มีผู้เล่นในกลุ่มนี้ (หรือผู้เล่นซ่อนตำแหน่งไว้)' : 'ยังไม่มีสมาชิก') + '</li>';
     paintRankAvatars($('rkList'), a);
-    $('rkMe').textContent = !ME ? 'สมัครสมาชิกเพื่อสะสม XP และขึ้นตารางอันดับ' : mine >= 0 ? 'คุณอยู่อันดับที่ ' + (mine + 1) : (RK.role && RK.role !== ME.role) ? '' : 'คุณยังไม่ติด 100 อันดับแรก · เล่นต่อเพื่อสะสม XP';
+    $('rkMe').textContent = !ME ? 'สมัครสมาชิกเพื่อสะสม XP และขึ้นตารางอันดับ' : mine >= 0 ? 'คุณอยู่อันดับที่ ' + (mine + 1) : ((RK.role && RK.role !== ME.role) || (RK.cls && RK.cls !== ME.cls)) ? '' : month ? 'เล่นจบเกมเพื่อเก็บ XP ของเดือนนี้' : 'คุณยังไม่ติด 100 อันดับแรก · เล่นต่อเพื่อสะสม XP';
   }
   /* สัญลักษณ์อันดับ 1–3 (มงกุฎ + กรอบรูป) แสดงทุกที่ที่มีรูปโปรไฟล์ (องค์ประกอบที่มี data-tp = pid) */
   var TOP3 = {};
@@ -2621,12 +2761,12 @@
 
   /* การ์ด 10 อันดับแรกบนหน้าแรก (โหลดใหม่ได้ไม่บ่อยกว่า 1 นาที ยกเว้นสั่ง force) */
   var T10 = { list: [], at: 0 };
-  function rankRowHTML(x, i, mine) {
-    var L = A.levelOf(x.xp || 0), medal = ['🥇', '🥈', '🥉'];
+  function rankRowHTML(x, i, mine, month) {
+    var L = A.levelOf(x.xp || 0), medal = ['🥇', '🥈', '🥉'], sub = [roleLabel(x.r), clsLabel(x.c)].filter(Boolean).join(' · ');
     return '<li data-p="' + esc(x.id) + '" class="' + (mine ? 'me' : '') + '" style="--i:' + Math.min(i, 12) + '">' +
       '<span class="rk-no">' + (medal[i] || (i + 1)) + '</span><span class="avatar pav' + topCls(x.id) + '" data-av="' + esc(x.id) + '" data-tp="' + esc(x.id) + '"></span>' +
-      '<span class="rk-nm"><b>' + esc(x.n) + (mine ? ' <small>(ฉัน)</small>' : '') + '</b><small>' + esc(roleLabel(x.r)) + '</small></span>' +
-      '<span class="lvb ' + lvTier(L) + '">Lv ' + L + '</span><span class="rk-xp">' + (x.xp || 0).toLocaleString() + '<small> XP</small></span></li>';
+      '<span class="rk-nm"><b>' + esc(x.n) + (mine ? ' <small>(ฉัน)</small>' : '') + '</b><small>' + esc(sub) + '</small></span>' +
+      '<span class="lvb ' + lvTier(L) + '">Lv ' + L + '</span><span class="rk-xp">' + (month ? '+' + (x.mx || 0).toLocaleString() : (x.xp || 0).toLocaleString()) + '<small> XP</small></span></li>';
   }
   function paintRankAvatars(box, a) {
     a.forEach(function (x) {
@@ -2656,7 +2796,8 @@
     var pid = x.id;
     $('usName').textContent = x.n;
     paintLv($('usLv'), $('usXpBar'), $('usXp'), x.xp || 0);
-    var tags = []; if (x.r) tags.push(roleLabel(x.r)); if (x.s && x.s !== 'na') tags.push(stLabel(x.s));
+    var tags = []; if (x.r) tags.push(roleLabel(x.r)); if (x.c && clsLabel(x.c)) tags.push(clsLabel(x.c)); if (x.s && x.s !== 'na') tags.push(stLabel(x.s));
+    $('usBadges').innerHTML = badgeGrid(x, false); $('usBadges').classList.toggle('hidden', !bdList(x).length);
     $('usTags').innerHTML = tags.map(function (t) { return '<span class="chip">' + esc(t) + '</span>'; }).join('');
     $('usG').textContent = x.g || 0; $('usW').textContent = x.w || 0; $('usB').textContent = x.b || 0;
     paintAv($('usAvatar'), x.av === 'img' ? 'p:0' : x.av); $('usAvatar').dataset.tp = pid; applyTop();
@@ -3054,7 +3195,7 @@
       try { navigator.clipboard.writeText(c).then(function () { toast('คัดลอกรหัสห้อง ' + c + ' แล้ว'); }, function () { toast('รหัสห้อง ' + c); }); } catch (e) { toast('รหัสห้อง ' + c); }
     };
     $('inName').addEventListener('input', function () { if (!ME) $('meAvatar').textContent = initial(myName() || '?'); });
-    bindAccount(); bindSocial(); bindReplay(); bindDaily(); bindTour();
+    bindAccount(); bindSocial(); bindReplay(); bindDaily(); bindTour(); bindReact();
     $('inCode').addEventListener('input', function () { this.value = this.value.replace(/\D/g, '').slice(0, 4); });
     document.addEventListener('pointerdown', function (e) {
       var b = e.target.closest('.btn, .action-card'); if (!b || b.disabled) return;
