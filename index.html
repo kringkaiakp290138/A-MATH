@@ -98,6 +98,16 @@
         <ol id="t10List" class="t10-list"><li class="rk-empty">กำลังโหลด…</li></ol>
       </div>
 
+      <div class="card reviews stagger" style="--i:7">
+        <div class="cardh"><span class="rv-ic">⭐</span>รีวิวจากผู้เล่น
+          <span class="spacer"></span>
+          <button id="rvWrite" class="btn primary small">⭐ เขียนรีวิว</button>
+        </div>
+        <div id="rvSum"></div>
+        <div id="rvLatest"><p class="rv-empty">กำลังโหลด…</p></div>
+        <button id="rvAll" class="btn ghost rv-allbtn hidden">ดูรีวิวทั้งหมด</button>
+      </div>
+
       <div class="foot">
         <p id="noCreate" class="hint hidden">เข้าห้องแข่งด้วยรหัสที่ได้รับจากครู · ระหว่างรอ ฝึกกับบอทได้เลย</p>
         <div class="foot-btns">
@@ -609,6 +619,37 @@
       <div id="tvBody"></div>
     </div>
     <button id="tvClose" class="btn link">ปิด</button>
+  </div>
+</div>
+
+<!-- เขียนรีวิว -->
+<div id="mdReview" class="modal hidden">
+  <div class="mbox rf">
+    <h3 id="rfTitle">⭐ เขียนรีวิว</h3>
+    <div id="rfStars" class="rf-stars" role="group" aria-label="ให้ดาว">
+      <button type="button" data-s="1" aria-label="1 ดาว">★</button><button type="button" data-s="2" aria-label="2 ดาว">★</button><button type="button" data-s="3" aria-label="3 ดาว">★</button><button type="button" data-s="4" aria-label="4 ดาว">★</button><button type="button" data-s="5" aria-label="5 ดาว">★</button>
+    </div>
+    <p id="rfStarTxt" class="rf-startxt"></p>
+    <label class="fld">หัวข้อ (ไม่บังคับ)</label>
+    <div id="rfTags" class="rf-tags"></div>
+    <input id="rfTagOwn" class="rf-own" maxlength="30" placeholder="หรือพิมพ์หัวข้อเอง">
+    <label class="fld">ความคิดเห็น / ข้อเสนอแนะ (ไม่บังคับ)<textarea id="rfText" maxlength="300" rows="4" placeholder="เล่าให้ฟังหน่อยว่าชอบอะไร หรืออยากให้ปรับอะไร"></textarea></label>
+    <small id="rfCount" class="rf-count">0/300</small>
+    <label class="switch"><input type="checkbox" id="rfAnon"><span class="sl"></span><span>ไม่แสดงชื่อ (รีวิวแบบไม่ระบุชื่อ)</span></label>
+    <p id="rfName" class="hint left"></p>
+    <p id="rfMsg" class="msg"></p>
+    <div class="row"><button id="rfSave" class="btn primary">ส่งรีวิว</button><button id="rfClose" class="btn ghost">ยกเลิก</button></div>
+  </div>
+</div>
+
+<!-- รีวิวทั้งหมด -->
+<div id="mdReviews" class="modal hidden">
+  <div class="mbox tall">
+    <h3>⭐ รีวิวทั้งหมด</h3>
+    <div id="rvsSum"></div>
+    <ul id="rvsList" class="rv-list"></ul>
+    <button id="rvsMore" class="btn ghost hidden">แสดงเพิ่ม</button>
+    <button id="rvsClose" class="btn link">ปิด</button>
   </div>
 </div>
 

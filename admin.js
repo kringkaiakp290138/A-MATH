@@ -111,7 +111,7 @@
   var started = false;
   function startMain() {
     $('mkName').value = $('mkName').value || localStorage.getItem('amath_name') || '';
-    loadConfig(); refresh(); loadLive(); loadMembers(); loadTours(); setTimeout(function () { cleanOld(false); }, 1500);
+    loadConfig(); refresh(); loadLive(); loadMembers().then(loadAdmReviews); loadTours(); setTimeout(function () { cleanOld(false); }, 1500);
     if (!started) { started = true; setInterval(function () { if (!$('admMain').classList.contains('hidden') && !document.hidden) { refresh(); loadLive(); } }, 20000); }
   }
   function loadConfig() {
@@ -371,7 +371,9 @@
     }
     if (a === 'del') {
       armOrRun(btn, '🗑 ลบบัญชี', function () {
-        DB.get('amath/friends/' + pid).then(function (fr) {
+        Promise.all([DB.get('amath/friends/' + pid), DB.get('amath/myrev/' + pid).catch(function () { return null; })]).then(function (rr) {
+          var fr = rr[0], rid = rr[1];
+          if (rid) { o['amath/reviews/' + rid] = null; o['amath/revown/' + rid] = null; o['amath/myrev/' + pid] = null; }
           o['amath/mem/' + pid] = null; o['amath/ranks/' + pid] = null; o['amath/avatars/' + pid] = null;
           o['amath/names/' + nkey(m.name)] = null; o['amath/friends/' + pid] = null; o['amath/seen/' + pid] = null;
           if (m.own) o['amath/uidp/' + m.own] = null;
@@ -655,6 +657,33 @@
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('pjWrap').classList.contains('hidden') && !document.fullscreenElement) closeProjector(); });
   }
 
+  /* ---------------- รีวิว: ครูซ่อน/แสดง หรือลบรีวิวที่ไม่เหมาะสม ---------------- */
+  function loadAdmReviews() {
+    return Promise.all([DB.get('amath/reviews'), DB.get('amath/revown')].map(function (p) { return p.catch(function () { return null; }); })).then(function (r) {
+      var v = r[0] || {}, own = r[1] || {}, names = {};
+      (MB.all || []).forEach(function (m) { names[m.pid] = m.name; });
+      var list = Object.keys(v).map(function (k) { var x = v[k] || {}; x.id = k; x.owner = own[k] || ''; return x; }).sort(function (a, b) { return (b.at || 0) - (a.at || 0); });
+      var shown = list.filter(function (x) { return !x.hide; }), avg = shown.length ? shown.reduce(function (a, x) { return a + (x.s || 0); }, 0) / shown.length : 0;
+      $('rvaSum').textContent = list.length ? 'เฉลี่ย ' + avg.toFixed(1) + ' ดาว จาก ' + shown.length + ' รีวิวที่แสดง' + (list.length > shown.length ? ' · ซ่อนอยู่ ' + (list.length - shown.length) : '') : '';
+      $('rvaList').innerHTML = list.length ? list.map(function (x) {
+        var who = x.an ? 'ไม่ระบุชื่อ (' + esc(names[x.owner] || 'ไม่พบสมาชิก') + ')' : esc(x.n || '?');
+        return '<div class="rm rva' + (x.hide ? ' banned' : '') + '" data-r="' + esc(x.id) + '"><div class="rm-body"><div class="rm-top"><b>' + who + '</b><span class="chip">' + '★'.repeat(x.s || 0) + '</span>' + (x.tg ? '<small>' + esc(x.tg) + '</small>' : '') + (x.hide ? '<span class="chip st-ban">ซ่อนอยู่</span>' : '') + '</div>' +
+          (x.t ? '<div class="rva-t">' + esc(x.t) + '</div>' : '') + '<div class="rm-pl dim">' + (x.at ? new Date(x.at).toLocaleString('th-TH') : '') + (x.ed ? ' · แก้ไขแล้ว' : '') + '</div></div>' +
+          '<div class="rm-act">' + (x.hide ? '<button class="btn ghost small" data-a="show">👁 แสดง</button>' : '<button class="btn ghost small" data-a="hide">🙈 ซ่อน</button>') + '<button class="btn ghost small danger" data-a="del">🗑 ลบ</button></div></div>';
+      }).join('') : '<p class="hint">ยังไม่มีรีวิว</p>';
+    });
+  }
+  function rvaAction(id, a, btn) {
+    var o = {};
+    if (a === 'hide' || a === 'show') { o['amath/reviews/' + id + '/hide'] = a === 'hide'; DB.update(o).then(function () { toast(a === 'hide' ? 'ซ่อนรีวิวแล้ว' : 'แสดงรีวิวแล้ว'); loadAdmReviews(); }, function (e) { toast('ไม่สำเร็จ: ' + (e.message || e), true); }); return; }
+    if (a === 'del') armOrRun(btn, '🗑 ลบ', function () {
+      DB.get('amath/revown/' + id).then(function (pid) {
+        o['amath/reviews/' + id] = null; o['amath/revown/' + id] = null; if (pid) o['amath/myrev/' + pid] = null;
+        return DB.update(o);
+      }).then(function () { toast('ลบรีวิวแล้ว (เจ้าของเขียนรีวิวใหม่ได้)'); loadAdmReviews(); }, function (e) { toast('ไม่สำเร็จ: ' + (e.message || e), true); });
+    });
+  }
+
   /* ---------------- เริ่มต้น ---------------- */
   if (DB.local) { $('admMode').textContent = 'โหมดทดลองในเครื่อง: เข้าสู่ระบบด้วยอีเมลและรหัสผ่านอะไรก็ได้'; show('admMode', true); $('lgHint').textContent = 'ยังไม่ได้ใส่ค่าเชื่อมต่อ Firebase จึงทดลองได้เฉพาะในเครื่องนี้'; }
   $('lgGo').onclick = login;
@@ -668,6 +697,8 @@
   $('cnRun').onclick = function () { cleanOld(true); };
   bindProjector();
   $('mbRefresh').onclick = loadMembers;
+  $('rvaRefresh').onclick = loadAdmReviews;
+  $('rvaList').addEventListener('click', function (e) { var b = e.target.closest('[data-a]'), row = e.target.closest('[data-r]'); if (b && row) rvaAction(row.dataset.r, b.dataset.a, b); });
   $('toNew').onclick = function () { showToForm($('toForm').classList.contains('hidden')); };
   $('toCancel').onclick = function () { showToForm(false); };
   $('toCreate').onclick = createTour;

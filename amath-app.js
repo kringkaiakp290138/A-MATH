@@ -2479,6 +2479,8 @@
     m.cls = $('pfCls').value || '';
     ['name', 'role', 'st', 'showRole', 'showSt', 'av', 'avv', 'cls'].forEach(function (k) { o[P + k] = m[k]; });
     o['amath/ranks/' + pid] = rankEntry(m);
+    /* รีวิวที่แสดงชื่อ: อัปเดตชื่อและรูปให้ตรงโปรไฟล์ใหม่ */
+    if (RV.mineRid && RV.mine && !RV.mine.an) { var RP2 = 'amath/reviews/' + RV.mineRid + '/'; o[RP2 + 'n'] = m.name; o[RP2 + 'av'] = m.av || 'p:0'; o[RP2 + 'avv'] = m.avv || 0; RV.at = 0; }
     if (PF.img) o['amath/avatars/' + pid] = { s: PF.img.s, l: PF.img.l };
     else if (m.av !== 'img') o['amath/avatars/' + pid] = null;
     S.accBusy = true; $('pfSave').disabled = true; $('pfMsg').textContent = 'กำลังบันทึก…';
@@ -2640,7 +2642,156 @@
       if (x.av === 'img') avImg(x.id, x.avv, 's').then(function (img) { if (img) paintAv(el, 'img', img); });
     });
   }
+  /* ---------------- กระดานรีวิว (หน้าแรก) ----------------
+     สมาชิกให้ดาว 1–5 (บังคับ) พร้อมหัวข้อและข้อความ (ไม่บังคับ) ได้คนละ 1 รีวิว แก้ไขภายหลังได้ · เลือกไม่แสดงชื่อได้
+     amath/reviews/{rid} = {s, t, tg, an, n, p, av, avv, at, ed, hide} · เจ้าของ: revown/{rid} = pid · myrev/{pid} = rid (ไม่เปิดเผย)
+     กรองคำหยาบ และคำเกี่ยวกับสถาบันพระมหากษัตริย์ ศาสนา และการดูหมิ่นชาติ ก่อนส่ง (ครูซ่อน/ลบรีวิวได้ที่หน้าผู้ดูแล) */
+  var RV = { list: [], at: 0, mine: null, mineRid: null, form: null };
+  var RV_TAGS = ['ความสนุก', 'ความยาก', 'ใช้งานง่าย', 'แจ้งปัญหา', 'ข้อเสนอแนะ'];
+  var RV_BAD = [
+    /* คำหยาบ */
+    'ควย', 'เหี้ย', 'เหี่ย', 'เฮี้ย', 'สัส', 'สัด', 'สัตว์นรก', 'ไอ้สัตว์', 'อีสัตว์', 'เย็ด', 'เยด', 'หี', 'แตด', 'จิ๋ม', 'ระยำ', 'จัญไร', 'ดอกทอง', 'อีดอก', 'กะหรี่', 'แรด', 'ร่าน',
+    'ส้นตีน', 'ตีนตบ', 'พ่อมึง', 'แม่มึง', 'พ่อง', 'แม่ง', 'มึง', 'ไอ้เวร', 'อีเวร', 'ชาติหมา', 'ชาติชั่ว', 'หน้าหี', 'หน้าควย', 'ไอ้ควาย', 'อีควาย', 'เสือก', 'ฟาย', 'เวรตะไล', 'โคตรพ่อ', 'โคตรแม่', 'เงี่ยน', 'ขี้ข้า',
+    'fuck', 'fck', 'shit', 'bitch', 'dick', 'pussy', 'asshole', 'bastard', 'motherfucker', 'wtf', 'stfu',
+    /* สถาบันพระมหากษัตริย์ */
+    'ในหลวง', 'กษัตริย์', 'พระมหากษัตริย์', 'ราชวงศ์', 'ราชินี', 'พระราชินี', 'เจ้าฟ้า', 'พระองค์', 'ราชวงศ์จักรี', 'สถาบันกษัตริย์', 'มาตรา112', 'ร.10', 'ร10', 'รัชกาล', 'ทรงพระ', 'พระบรม', 'เจ้าหน้าเหลี่ยม', 'ไอ้เหลี่ยม', 'ศักดินา', 'ล้มเจ้า', 'ปฏิรูปสถาบัน',
+    /* ศาสนา */
+    'ศาสนา', 'พุทธ', 'อิสลาม', 'มุสลิม', 'คริสต์', 'พระเยซู', 'อัลลอฮ์', 'พระพุทธเจ้า', 'พระสงฆ์', 'ภิกษุ', 'คัมภีร์', 'แขกขาว', 'แขกดำ', 'ไอ้แขก', 'ไอ้พระ', 'กาฝากศาสนา',
+    /* ดูหมิ่นชาติ */
+    'ชังชาติ', 'ขายชาติ', 'ประเทศเหี้ย', 'ประเทศห่วย', 'ประเทศกาก', 'ไทยแลนด์ห่วย', 'คนไทยโง่', 'ไทยโง่', 'ประเทศส้นตีน'
+  ];
+  /* คำปกติที่มีคำต้องห้ามซ่อนอยู่ (ไม่นับ) */
+  var RV_OK = ['สัดส่วน', 'หีบ'];
+  /* ทำข้อความให้เทียบง่าย: ตัวเล็ก ตัดช่องว่าง/เครื่องหมาย/ตัวซ้ำ เพื่อจับการเลี่ยงคำ เช่น "ค.ว.ย" "ควววย" */
+  function rvNorm(t) {
+    return String(t || '').toLowerCase().replace(/[\s.\-_*+,'"`~!@#$%^&()\[\]{}|\\/:;<>?=\u0E2F\u0E4F\u2026]+/g, '').replace(/(.)\1+/g, '$1');
+  }
+  function rvBad(t) {
+    var raw = String(t || '').toLowerCase(), n = rvNorm(t);
+    RV_OK.forEach(function (w) { n = n.split(rvNorm(w)).join('|'); });
+    return RV_BAD.some(function (w) {
+      var wn = rvNorm(w);
+      if (/^[a-z]+$/.test(w)) return new RegExp('(^|[^a-z])' + w + '([^a-z]|$)').test(raw) || (w.length >= 5 && n.indexOf(wn) >= 0);
+      return wn && n.indexOf(wn) >= 0;
+    });
+  }
+  function rvStars(s, cls) { s = Math.round(s * 2) / 2; var h = ''; for (var i = 1; i <= 5; i++) h += '<i class="' + (s >= i ? 'on' : s >= i - 0.5 ? 'half' : '') + '">★</i>'; return '<span class="rv-stars ' + (cls || '') + '">' + h + '</span>'; }
+  function rvWhen(t) { return t ? new Date(t).toLocaleString('th-TH', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' น.' : ''; }
+  function loadReviews(force) {
+    if (!force && RV.at && Date.now() - RV.at < 60000) { paintReviews(); return Promise.resolve(); }
+    RV.at = Date.now();
+    var mine = ME ? DB.get('amath/myrev/' + ME.pid).catch(function () { return null; }) : Promise.resolve(null);
+    return Promise.all([DB.get('amath/reviews'), mine]).then(function (r) {
+      var v = r[0] || {};
+      RV.mineRid = r[1] || null;
+      RV.mine = RV.mineRid && v[RV.mineRid] ? v[RV.mineRid] : null;
+      RV.list = Object.keys(v).map(function (k) { var x = v[k] || {}; x.id = k; return x; })
+        .filter(function (x) { return !x.hide && x.s >= 1 && x.s <= 5; })
+        .sort(function (a, b) { return (b.at || 0) - (a.at || 0); });
+      paintReviews();
+    }, function (e) { $('rvLatest').innerHTML = '<p class="hint">โหลดรีวิวไม่ได้: ' + esc(accErr(e)) + '</p>'; RV.at = 0; });
+  }
+  function rvSummary() {
+    var n = RV.list.length, sum = 0, dist = [0, 0, 0, 0, 0, 0];
+    RV.list.forEach(function (x) { sum += x.s; dist[x.s]++; });
+    return { n: n, avg: n ? sum / n : 0, dist: dist };
+  }
+  function rvSumHTML() {
+    var S2 = rvSummary();
+    return '<div class="rv-sum"><div class="rv-avg"><b>' + (S2.n ? S2.avg.toFixed(1) : '–') + '</b>' + rvStars(S2.avg, 'big') + '<small>' + S2.n + ' รีวิว</small></div>' +
+      '<div class="rv-dist">' + [5, 4, 3, 2, 1].map(function (k) {
+        var p = S2.n ? Math.round(S2.dist[k] / S2.n * 100) : 0;
+        return '<div class="rv-bar"><span>' + k + ' ★</span><i><b style="width:' + p + '%"></b></i><small>' + S2.dist[k] + '</small></div>';
+      }).join('') + '</div></div>';
+  }
+  function rvItemHTML(x) {
+    var mine = RV.mineRid === x.id;
+    return '<li class="rv-item' + (mine ? ' mine' : '') + '">' +
+      '<span class="avatar pav rv-av"' + (x.an ? '' : ' data-tp="' + esc(x.p || '') + '"') + ' data-rv="' + esc(x.id) + '"></span>' +
+      '<div class="rv-body"><div class="rv-top"><b>' + (x.an ? 'ผู้เล่นไม่ระบุชื่อ' : esc(x.n || '?')) + (mine ? ' <small>(ของฉัน)</small>' : '') + '</b>' + rvStars(x.s) + '</div>' +
+      (x.tg ? '<span class="rv-tag">' + esc(x.tg) + '</span>' : '') +
+      (x.t ? '<p class="rv-text">' + esc(x.t) + '</p>' : '') +
+      '<small class="rv-when">' + esc(rvWhen(x.at)) + (x.ed ? ' · แก้ไขแล้ว' : '') + '</small></div></li>';
+  }
+  function rvPaintAvatars(box, list) {
+    Array.prototype.forEach.call(box.querySelectorAll('[data-rv]'), function (el) {
+      var x = list.filter(function (q) { return q.id === el.dataset.rv; })[0]; if (!x) return;
+      if (x.an || !x.p) { el.classList.add('anon'); el.textContent = '👤'; return; }
+      if (x.av === 'img') avImg(x.p, x.avv, 's').then(function (img) { paintAv(el, x.av, img); }); else paintAv(el, x.av || 'p:0', null);
+    });
+    applyTop();
+  }
+  function paintReviews() {
+    if (!ME) { RV.mine = null; RV.mineRid = null; }
+    $('rvSum').innerHTML = rvSumHTML();
+    var top3 = RV.list.slice(0, 3);
+    $('rvLatest').innerHTML = top3.length ? '<ul class="rv-list">' + top3.map(rvItemHTML).join('') + '</ul>' : '<p class="rv-empty">ยังไม่มีรีวิว · มาเป็นคนแรกที่ให้ดาวกันเถอะ</p>';
+    rvPaintAvatars($('rvLatest'), top3);
+    $('rvAll').classList.toggle('hidden', RV.list.length <= 3);
+    $('rvAll').textContent = 'ดูรีวิวทั้งหมด (' + RV.list.length + ')';
+    $('rvWrite').textContent = RV.mine ? '✏️ แก้ไขรีวิวของฉัน' : '⭐ เขียนรีวิว';
+  }
+  function openAllReviews() {
+    modal('mdReviews', true);
+    $('rvsSum').innerHTML = rvSumHTML(); RV.shown = 20; paintAllReviews();
+  }
+  function paintAllReviews() {
+    var a = RV.list.slice(0, RV.shown);
+    $('rvsList').innerHTML = a.length ? a.map(rvItemHTML).join('') : '<li class="rv-empty">ยังไม่มีรีวิว</li>';
+    rvPaintAvatars($('rvsList'), a);
+    $('rvsMore').classList.toggle('hidden', RV.list.length <= RV.shown);
+  }
+  function openReviewForm() {
+    if (!ME) { toast('สมัครสมาชิกหรือเข้าสู่ระบบก่อน จึงเขียนรีวิวได้'); return; }
+    var m = RV.mine || {};
+    RV.form = { s: m.s || 0, tg: m.tg || '' };
+    $('rfText').value = m.t || ''; $('rfAnon').checked = !!m.an; $('rfMsg').textContent = '';
+    var custom = RV.form.tg && RV_TAGS.indexOf(RV.form.tg) < 0;
+    $('rfTagOwn').value = custom ? RV.form.tg : '';
+    $('rfTitle').textContent = RV.mine ? '✏️ แก้ไขรีวิวของฉัน' : '⭐ เขียนรีวิว';
+    rfPaint(); modal('mdReview', true);
+  }
+  function rfPaint() {
+    var f = RV.form;
+    Array.prototype.forEach.call($('rfStars').children, function (b, i) { b.classList.toggle('on', i < f.s); b.setAttribute('aria-pressed', i < f.s ? 'true' : 'false'); });
+    $('rfStarTxt').textContent = f.s ? ['', 'ต้องปรับปรุง', 'พอใช้', 'ดี', 'ดีมาก', 'ยอดเยี่ยม'][f.s] : 'แตะดาวเพื่อให้คะแนน (จำเป็น)';
+    $('rfTags').innerHTML = RV_TAGS.map(function (t) { return '<button type="button" class="rf-tag' + (f.tg === t ? ' on' : '') + '" data-tg="' + esc(t) + '">' + esc(t) + '</button>'; }).join('');
+    $('rfCount').textContent = $('rfText').value.length + '/300';
+    $('rfName').textContent = $('rfAnon').checked ? 'แสดงเป็น "ผู้เล่นไม่ระบุชื่อ" ไม่แสดงรูป' : 'แสดงชื่อ "' + ME.name + '" และรูปโปรไฟล์';
+  }
+  function saveReview() {
+    var f = RV.form, t = $('rfText').value.trim().replace(/\s+/g, ' '), own = $('rfTagOwn').value.trim().replace(/\s+/g, ' '), tg = own || f.tg || '';
+    if (!f.s) { $('rfMsg').textContent = 'กรุณาแตะดาวเพื่อให้คะแนนก่อน'; return; }
+    if (t.length > 300) { $('rfMsg').textContent = 'ข้อความยาวได้ไม่เกิน 300 ตัวอักษร'; return; }
+    if (tg.length > 30) { $('rfMsg').textContent = 'หัวข้อยาวได้ไม่เกิน 30 ตัวอักษร'; return; }
+    if (rvBad(t) || rvBad(tg)) { $('rfMsg').textContent = 'ข้อความมีคำไม่สุภาพ หรือคำที่เกี่ยวกับสถาบันพระมหากษัตริย์ ศาสนา หรือการดูหมิ่นชาติ กรุณาแก้ไขก่อนส่ง'; return; }
+    var an = $('rfAnon').checked, R = { s: f.s, an: an, n: an ? '' : ME.name, at: DB.ts() };
+    if (t) R.t = t; if (tg) R.tg = tg;
+    if (!an) { R.p = ME.pid; R.av = ME.av || 'p:0'; if (ME.avv) R.avv = ME.avv; }
+    var o = {}, rid = RV.mineRid;
+    if (rid) { R.ed = true; if (RV.mine && RV.mine.hide) R.hide = true; o['amath/reviews/' + rid] = R; }
+    else { rid = 'r' + Date.now().toString(36) + Math.floor(Math.random() * 46656).toString(36); o['amath/reviews/' + rid] = R; o['amath/revown/' + rid] = ME.pid; o['amath/myrev/' + ME.pid] = rid; }
+    $('rfSave').disabled = true; $('rfMsg').textContent = 'กำลังบันทึก…';
+    DB.update(o).then(function () {
+      modal('mdReview', false); toast(RV.mineRid ? 'แก้ไขรีวิวแล้ว ขอบคุณครับ' : 'ขอบคุณสำหรับรีวิว'); return loadReviews(true);
+    }, function (e) { $('rfMsg').textContent = 'บันทึกไม่สำเร็จ: ' + accErr(e); }).then(function () { $('rfSave').disabled = false; accIdle(); });
+  }
+  function bindReviews() {
+    $('rvWrite').onclick = openReviewForm;
+    $('rvAll').onclick = openAllReviews;
+    $('rvsClose').onclick = function () { modal('mdReviews', false); };
+    $('rvsMore').onclick = function () { RV.shown += 20; paintAllReviews(); };
+    $('rfClose').onclick = function () { modal('mdReview', false); };
+    $('rfSave').onclick = saveReview;
+    $('rfStars').addEventListener('click', function (e) { var b = e.target.closest('[data-s]'); if (b) { RV.form.s = +b.dataset.s; rfPaint(); } });
+    $('rfTags').addEventListener('click', function (e) { var b = e.target.closest('[data-tg]'); if (!b) return; RV.form.tg = RV.form.tg === b.dataset.tg ? '' : b.dataset.tg; $('rfTagOwn').value = ''; rfPaint(); });
+    $('rfTagOwn').addEventListener('input', function () { if (this.value.trim()) { RV.form.tg = ''; rfPaint(); } });
+    $('rfText').addEventListener('input', function () { $('rfCount').textContent = this.value.length + '/300'; });
+    $('rfAnon').addEventListener('change', rfPaint);
+  }
+
   function loadTop10(force) {
+    loadReviews(force);
     if (!force && Date.now() - T10.at < 60000 && T10.at) { paintTop10(); return; }
     T10.at = Date.now();
     DB.top('amath/ranks', 'xp', 10).then(function (a) { T10.list = a; setTop3(a); paintTop10(); accIdle(); },
@@ -3060,7 +3211,7 @@
       try { navigator.clipboard.writeText(c).then(function () { toast('คัดลอกรหัสห้อง ' + c + ' แล้ว'); }, function () { toast('รหัสห้อง ' + c); }); } catch (e) { toast('รหัสห้อง ' + c); }
     };
     $('inName').addEventListener('input', function () { if (!ME) $('meAvatar').textContent = initial(myName() || '?'); });
-    bindAccount(); bindSocial(); bindReplay(); bindTour(); bindReact();
+    bindAccount(); bindSocial(); bindReplay(); bindTour(); bindReact(); bindReviews();
     /* ยกเลิกโจทย์ประจำวันแล้ว: ล้างข้อมูลโจทย์ที่เคยเก็บไว้ในเครื่อง */
     try { Object.keys(localStorage).forEach(function (k) { if (/^amath_(dpz|ddone|daily)_/.test(k)) localStorage.removeItem(k); }); } catch (e) { }
     $('inCode').addEventListener('input', function () { this.value = this.value.replace(/\D/g, '').slice(0, 4); });
