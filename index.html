@@ -16,7 +16,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="A-MATH">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<link rel="stylesheet" href="amath.css?v=20261203">
+<link rel="stylesheet" href="amath.css?v=20261203c">
 </head>
 <body>
 <div class="bg"><i class="b1"></i><i class="b2"></i><i class="b3"></i><div class="grid"></div></div>
@@ -141,6 +141,8 @@
       <div class="card stagger" style="--i:1">
         <div class="cardh">ผู้เล่น <span id="lbCount" class="pill">0/4</span></div>
         <ul id="lbPlayers" class="plist"></ul>
+        <label id="lbTeamWrap" class="switch hidden"><input type="checkbox" id="lbTeam"><span class="sl"></span><span>เล่นเป็นทีม 2 ต่อ 2 หรือ 2 ต่อ 1 (เพื่อนในทีมใช้เบี้ยในมือชุดเดียวกัน)</span></label>
+        <p id="lbTeamView" class="hint team-hint hidden"></p>
         <div id="lbBotWrap" class="row botrow hidden">
           <select id="lbBotLevel">
             <option value="easy">บอทง่าย</option>
@@ -294,6 +296,7 @@
   <div class="chat-emoji hidden" id="chatEmoji"></div>
   <form id="chatForm" class="chat-in" autocomplete="off">
     <button type="button" id="chatEmo" class="icon sm" title="อีโมจิ">😊</button>
+    <button type="button" id="chatTm" class="icon sm chat-tm hidden" title="แตะเพื่อส่งเฉพาะในทีม">👥</button>
     <input id="chatText" maxlength="200" placeholder="พิมพ์ข้อความ…">
     <button id="chatSend" class="btn primary small" type="submit">ส่ง</button>
   </form>
@@ -717,9 +720,9 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <script src="firebase-config.js"></script>
-<script src="amath-rules.js?v=20261203"></script>
-<script src="amath-bot.js?v=20261203"></script>
-<script src="amath-tour.js?v=20261203"></script>
-<script src="amath-app.js?v=20261203"></script>
+<script src="amath-rules.js?v=20261203c"></script>
+<script src="amath-bot.js?v=20261203c"></script>
+<script src="amath-tour.js?v=20261203c"></script>
+<script src="amath-app.js?v=20261203c"></script>
 </body>
 </html>

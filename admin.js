@@ -608,7 +608,15 @@
     $('pjGrid').className = 'pj-grid n' + n;
     $('pjGrid').innerHTML = n ? PJ.sel.map(function (k) { return '<section class="pj-room" data-room="' + esc(k) + '">' + pjRoom(k, PJ.rooms[k]) + '</section>'; }).join('') : '<p class="pj-empty">เลือกห้องที่ต้องการฉายจากด้านบน (สูงสุด 4 ห้อง)</p>';
   }
-  function pjName(r, u) { var p = (r.players || {})[u] || {}; return p.name || (p.bot ? 'บอท' : '?'); }
+  function pjName(r, u) {
+    /* โหมดทีม: ผู้เล่นในเกมคือ tA / tB → แสดงชื่อทีมและสมาชิก */
+    if ((u === 'tA' || u === 'tB') && r.meta && r.meta.team) {
+      var tm = r.meta.teams || {}, pl = r.players || {};
+      var ns = Object.keys(tm).filter(function (x) { return tm[x] === u && pl[x]; }).map(function (x) { return pl[x].name; });
+      return 'ทีม ' + (u === 'tA' ? 'A' : 'B') + (ns.length ? ' (' + ns.join(', ') + ')' : '');
+    }
+    var p = (r.players || {})[u] || {}; return p.name || (p.bot ? 'บอท' : '?');
+  }
   function pjRoom(k, r) {
     if (!r) return '<div class="pj-h"><b>ห้อง ' + esc(k) + '</b></div><p class="pj-empty">กำลังโหลด…</p>';
     var m = r.meta || {}, g = r.game, title = '<div class="pj-h"><b>ห้อง ' + esc(k) + '</b><span>' + esc(m.chalN || (m.organizer ? 'ผู้คุมเกม: ' + (m.hostName || '') : '')) + '</span><span class="pj-lv">' + (m.level === 'primary' ? 'ประถม' : 'มัธยม') + '</span></div>';

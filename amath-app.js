@@ -312,6 +312,7 @@
     return c;
   }
   function pAvatar(u, name, color, bot) {
+    if (isTeamId(u)) return '<span class="avatar tav" style="--c:' + color + '">' + TEAM_L[u] + '</span>';
     var m = memOf(u); if (!m) return avatarHTML(name, color, bot);
     var p = preset(m.av), pid = S.room.players[u].pid;
     return '<span class="avatar pav' + topCls(pid) + '" data-tp="' + esc(pid) + '" style="--c:' + color + ';' + (m.av === 'img' && m.img ? '' : 'background:linear-gradient(140deg,' + p[1] + ',' + p[2] + ')') + '">' +
@@ -508,8 +509,15 @@
     var p = S.stopPres; S.stopPres = null;
     if (p && p.stop) p.stop(left);
   }
-  function isHumanIn(room) { return function (u) { var p = room.players && room.players[u]; return !!p && !p.bot; }; }
+  function isHumanIn(room) { return function (u) { if (isTeamId(u)) return teamOn(room); var p = room.players && room.players[u]; return !!p && !p.bot; }; }
   function awayOf(room, u, now) {
+    /* ทีม: ออกจากเกมเมื่อสมาชิกทุกคนออก (นับเวลาจากคนที่ออกทีหลังสุด) */
+    if (isTeamId(u)) {
+      var ms = teamMembers(u, room), last = 0;
+      if (!ms.length) return null;
+      for (var i = 0; i < ms.length; i++) { var o = awayOf(room, ms[i], now); if (!o) return null; last = Math.max(last, o); }
+      return last;
+    }
     if (u === S.uid && !S.watch) return S.selfOff && now - S.selfOff >= AWAY_LIMIT ? S.selfOff : null;
     var v = room.presence && room.presence[u];
     return typeof v === 'number' ? v : null;
@@ -528,7 +536,7 @@
   function checkForfeit() {
     if ((S.watch && !S.org) || S.solo || !S.room || !S.code) return;
     var now = D().now(), gm = S.room.game;
-    if (S.selfOff && (now - S.selfOff < AWAY_LIMIT || (gm && gm.gone && gm.gone[S.uid]) || (gm && gm.over))) S.selfOff = null;
+    if (S.selfOff && (now - S.selfOff < AWAY_LIMIT || (gm && gm.gone && gm.gone[me()]) || (gm && gm.over))) S.selfOff = null;
     var c = forfeitCandidate(S.room, now); if (!c) return;
     var key = c.uid + ':' + c.off; if (S.forfeitTry === key) return; S.forfeitTry = key;
     var code = S.code;
@@ -538,7 +546,7 @@
       var g = fullGame(cur), r = A.applyForfeit(g, cc.uid, D().now(), isHumanIn(cur));
       if (r.err) return { __err: r.err };
       return splitInto(cur, g);
-    }).then(function (r) { if (r.ok && c.uid === S.uid) S.selfOff = null; if (!r.ok) S.forfeitTry = null; });
+    }).then(function (r) { if (r.ok && (c.uid === S.uid || c.uid === me())) S.selfOff = null; if (!r.ok) S.forfeitTry = null; });
   }
   function leaveSub() {
     liveStop();
@@ -547,7 +555,7 @@
     if (S.leaveWatch) { S.leaveWatch(); S.leaveWatch = null; }
   }
   function goHome(clear) {
-    var gm0 = S.room && S.room.game, playing = !!(S.room && S.room.meta && S.room.meta.status === 'playing' && gm0 && !gm0.over && !(gm0.gone && gm0.gone[S.uid]));
+    var gm0 = S.room && S.room.game, playing = !!(S.room && S.room.meta && S.room.meta.status === 'playing' && gm0 && !gm0.over && !(gm0.gone && gm0.gone[me()]));
     stopPresence(playing && !S.watch && !S.solo);
     leaveSub(); S.code = null; S.room = null; S.watch = false; S.selfOff = null; S.forfeitTry = null;
     document.body.classList.remove('watching');
@@ -621,25 +629,41 @@
     return Object.keys(p).sort(function (a, b) { return (p[a].joinedAt || 0) - (p[b].joinedAt || 0); });
   }
   function renderLobby() {
-    var room = S.room, isHost = (!S.watch || S.org) && room.meta.host === S.uid, ids = sortedPlayers(room);
+    var room = S.room, isHost = (!S.watch || S.org) && room.meta.host === S.uid, ids = sortedPlayers(room), team = teamOn(room);
+    /* โหมดทีม: เรียงตามทีม A → B → ยังไม่เลือก · คนที่เข้ามาใหม่จะถูกจัดเข้าทีมที่คนน้อยกว่าให้อัตโนมัติ */
+    if (team) {
+      var tr = function (u) { var t = teamOf(u, room); return t === 'tA' ? 0 : t === 'tB' ? 1 : 2; };
+      ids = ids.slice().sort(function (a, b) { return tr(a) - tr(b); });
+      if (!S.watch && room.players[S.uid] && !teamOf(S.uid, room) && S.autoTeam !== S.code + ':' + room.meta.createdAt) {
+        S.autoTeam = S.code + ':' + room.meta.createdAt;
+        pickTeam(S.uid, teamMembers('tA', room).length <= teamMembers('tB', room).length ? 'tA' : 'tB', true);
+      }
+    }
     $('lbOrg').classList.toggle('hidden', !room.meta.organizer);
     if (room.meta.organizer) $('lbOrg').textContent = '🎖 ผู้คุมเกม: ' + (room.meta.hostName || '') + (S.org ? ' (ฉัน)' : '');
     if (room.meta.chal) { $('lbOrg').classList.remove('hidden'); $('lbOrg').textContent = room.meta.tour ? '🏅 ' + (room.meta.chalN || '') : '⚔️ ห้องท้าแข่ง: ' + (room.meta.chalN || ''); }
     $('lbCode').textContent = S.code;
-    var key = JSON.stringify([ids, room.players, room.meta.host, isHost]);
+    var key = JSON.stringify([ids, room.players, room.meta.host, isHost, team, room.meta.teams || null]);
     if (S.lobbyKey !== key) {
       S.lobbyKey = key;
       $('lbPlayers').innerHTML = ids.map(function (u, i) {
         var pl = room.players[u];
-        return '<li style="--i:' + i + '" data-u="' + esc(u) + '"' + (pl.pid && u !== S.uid ? ' class="mem"' : '') + '>' + pAvatar(u, pl.name, COLORS[i % 4], pl.bot) + '<span class="nm">' + esc(pl.name) + pLv(u) + (u === S.uid ? ' <small class="lv">(ฉัน)</small>' : '') +
+        var cls = (pl.pid && u !== S.uid ? 'mem ' : '') + (team ? 'tm-' + (teamOf(u, room) || 'none') : '');
+        return '<li style="--i:' + i + '" data-u="' + esc(u) + '"' + (cls.trim() ? ' class="' + cls.trim() + '"' : '') + '>' + pAvatar(u, pl.name, team && teamOf(u, room) ? pcolor(u) : COLORS[i % 4], pl.bot) + '<span class="nm">' + esc(pl.name) + pLv(u) + (u === S.uid ? ' <small class="lv">(ฉัน)</small>' : '') +
           (pl.bot ? ' <small class="lv">' + esc(levelLabel(pl.level)) + '</small>' : '') + '</span>' +
+          (team ? teamCtl(u, pl, isHost) : '') +
           (u === room.meta.host ? '<span class="host">👑 เจ้าของห้อง</span>' : '') +
           (pl.bot && isHost ? '<button class="rm" data-rm="' + esc(u) + '" title="ลบบอท">✕</button>' : '') + '</li>';
       }).join('') + (ids.length < 4 ? '<li class="empty">ว่าง ' + (4 - ids.length) + ' ที่</li>' : '');
     }
     $('lbCount').textContent = ids.length + '/4';
     $('lbWatch').textContent = '👁 ผู้ชม ' + Object.keys(room.watchers || {}).length;
-    $('lbBotWrap').classList.toggle('hidden', !isHost || ids.length >= 4 || !!room.meta.chal);
+    $('lbBotWrap').classList.toggle('hidden', !isHost || ids.length >= 4 || !!room.meta.chal || team);
+    $('lbTeamWrap').classList.toggle('hidden', !isHost || !!room.meta.chal);
+    $('lbTeam').checked = team;
+    var ta = teamMembers('tA', room).length, tb = teamMembers('tB', room).length, hasBot = ids.some(function (u) { return room.players[u].bot; });
+    $('lbTeamView').classList.toggle('hidden', !team);
+    $('lbTeamView').textContent = team ? '👥 เล่นเป็นทีม (ทีมละ 1–2 คน รวมอย่างน้อย 3 คน) · ทีม A ' + ta + '/2 คน · ทีม B ' + tb + '/2 คน · แตะ A หรือ B เพื่อเลือกทีม' : '';
     $('lbTimeWrap').classList.toggle('hidden', !isHost);
     $('lbLevelWrap').classList.toggle('hidden', !isHost);
     $('lbLevel').value = lvOf(room.meta.level);
@@ -656,13 +680,57 @@
     $('lbOver').value = room.meta.overMode === 'skip' ? 'skip' : 'penalty';
     $('lbTimeView').textContent = isHost ? '' : timeText(room.meta);
     $('btnStart').classList.toggle('hidden', !isHost);
-    $('btnStart').disabled = ids.length < 2;
-    $('btnStart').textContent = ids.length < 2 ? 'รอผู้เล่นอย่างน้อย 2 คน' : '▶ เริ่มเกม (' + ids.length + ' คน)';
+    if (team) {
+      /* 2 ต่อ 2 หรือ 2 ต่อ 1 (ทุกคนต้องเลือกทีมแล้ว) */
+      var teamOk = !hasBot && ta >= 1 && tb >= 1 && ta + tb >= 3 && ta + tb === ids.length;
+      $('btnStart').disabled = !teamOk;
+      $('btnStart').textContent = teamOk ? '▶ เริ่มเกมแบบทีม (' + Math.max(ta, tb) + ' ต่อ ' + Math.min(ta, tb) + ')' : hasBot ? 'โหมดทีมเล่นกับบอทไม่ได้ ลบบอทออกก่อน' : ta + tb < ids.length ? 'ให้ทุกคนเลือกทีมก่อน' : 'ต้องมีผู้เล่นอย่างน้อย 3 คน และมีทั้งทีม A และ B';
+    } else {
+      $('btnStart').disabled = ids.length < 2;
+      $('btnStart').textContent = ids.length < 2 ? 'รอผู้เล่นอย่างน้อย 2 คน' : '▶ เริ่มเกม (' + ids.length + ' คน)';
+    }
     $('lbWait').classList.toggle('hidden', isHost);
     var who = room.meta.organizer ? 'ผู้คุมเกม' : 'เจ้าของห้อง';
     $('lbWait').lastChild.textContent = S.watch ? ' คุณกำลังเข้าชม · รอ' + who + 'กดเริ่มเกม' : ' รอ' + who + 'กดเริ่มเกม';
     $('btnLeave').textContent = S.org ? 'ปิดห้อง' : S.watch ? 'ออกจากการชม' : 'ออกจากห้อง';
     updateChatUI();
+  }
+  /* ปุ่มเลือกทีมในห้องรอ: แก้ทีมของตัวเองได้ · เจ้าของห้อง/ผู้คุมเกมจัดทีมให้ทุกคนได้ */
+  function teamCtl(u, pl, isHost) {
+    var t = teamOf(u), edit = !pl.bot && ((u === S.uid && !S.watch) || isHost);
+    if (!edit) return '<span class="tmtag ' + (t || 'none') + '">' + (t ? 'ทีม ' + TEAM_L[t] : 'ยังไม่เลือกทีม') + '</span>';
+    return '<span class="tmpick">' + ['tA', 'tB'].map(function (k) {
+      return '<button type="button" class="' + k + (t === k ? ' on' : '') + '" data-tmu="' + esc(u) + '" data-tm="' + k + '" title="ย้ายไปทีม ' + TEAM_L[k] + '">' + TEAM_L[k] + '</button>';
+    }).join('') + '</span>';
+  }
+  function pickTeam(u, t, quiet) {
+    txOn(rootP() + S.code, function (cur) {
+      if (!cur.meta || cur.meta.status !== 'lobby' || !cur.meta.team) return { __err: 'skip' };
+      if (!cur.players || !cur.players[u] || cur.players[u].bot) return { __err: 'skip' };
+      var tm = cur.meta.teams || {};
+      if (tm[u] === t) return { __err: 'skip' };
+      var n = Object.keys(cur.players).filter(function (x) { return x !== u && tm[x] === t; }).length;
+      if (n >= 2) return { __err: 'ทีม ' + TEAM_L[t] + ' ครบ 2 คนแล้ว' };
+      tm[u] = t; cur.meta.teams = tm;
+      return cur;
+    }).then(function (r) { if (!r.ok && r.err !== 'skip' && !quiet) toast(r.err, true); });
+  }
+  /* เปิด/ปิดโหมดทีม (เปิดแล้วจัดคนที่ยังไม่มีทีมเข้าทีมที่คนน้อยกว่าตามลำดับการเข้าห้อง) */
+  function setTeamMode(v) {
+    txOn(rootP() + S.code, function (cur) {
+      if (cur.meta.status !== 'lobby') return { __err: 'เกมเริ่มไปแล้ว' };
+      if (cur.meta.chal) return { __err: 'ห้องท้าแข่งเล่นเป็นทีมไม่ได้' };
+      var ids = cur.players ? sortedPlayers(cur) : [];
+      if (v && ids.some(function (u) { return cur.players[u].bot; })) return { __err: 'โหมดทีมเล่นกับบอทไม่ได้ ลบบอทออกก่อน' };
+      cur.meta.team = !!v;
+      if (v) {
+        var tm = {}, old = cur.meta.teams || {}, cnt = { tA: 0, tB: 0 };
+        ids.forEach(function (u) { if (isTeamId(old[u]) && cnt[old[u]] < 2) { tm[u] = old[u]; cnt[old[u]]++; } });
+        ids.forEach(function (u) { if (!tm[u]) { var k = cnt.tA <= cnt.tB ? 'tA' : 'tB'; if (cnt[k] < 2) { tm[u] = k; cnt[k]++; } } });
+        cur.meta.teams = tm;
+      }
+      return cur;
+    }).then(function (r) { if (!r.ok) { toast(r.err || 'เปลี่ยนไม่สำเร็จ', true); S.lobbyKey = null; renderLobby(); } });
   }
   function setTime() {
     var v = +$('lbTime').value;
@@ -676,7 +744,7 @@
   function swapDefMin(inp, oldLv, newLv) { if (!inp.value || +inp.value === defMin(oldLv)) inp.value = defMin(newLv); }
   function setTimeMeta(k, v) { txOn(rootP() + S.code, function (cur) { cur.meta[k] = v; return cur; }); }
   function timeText(meta) {
-    if (meta.timeMode === 'total') return '⏱ เวลารวมทั้งเกม คนละ ' + clampMin(meta.totalMin, meta.level) + ' นาที · ' + (meta.overMode === 'skip' ? 'หมดเวลาแล้วข้ามตาอัตโนมัติ' : 'เกินเวลาหักนาทีละ 10 คะแนน');
+    if (meta.timeMode === 'total') return '⏱ เวลารวมทั้งเกม ' + (meta.team && !meta.chal ? 'ทีมละ ' : 'คนละ ') + clampMin(meta.totalMin, meta.level) + ' นาที · ' + (meta.overMode === 'skip' ? 'หมดเวลาแล้วข้ามตาอัตโนมัติ' : 'เกินเวลาหักนาทีละ 10 คะแนน');
     return '⏱ เวลาต่อตา ' + Math.round((meta.timeLimit || 180) / 60) + ' นาที';
   }
   function gameTime(meta) {
@@ -697,9 +765,19 @@
     txOn(rootP() + S.code, function (cur) {
       if (cur.meta.host !== S.uid) return { __err: 'เฉพาะเจ้าของห้องเริ่มเกมได้' };
       if (cur.meta.status !== 'lobby') return { __err: 'เกมเริ่มไปแล้ว' };
-      var ids = sortedPlayers(cur);
+      var ids = sortedPlayers(cur), actors = ids;
       if (ids.length < 2) return { __err: 'ต้องมีผู้เล่นอย่างน้อย 2 คน' };
-      var ng = A.newGame(ids, D().now(), lvOf(cur.meta.level)), tm = gameTime(cur.meta);
+      /* โหมดทีม: 2 ต่อ 2 หรือ 2 ต่อ 1 ไม่มีบอท · ผู้เล่นในกติกาเกมคือ tA / tB */
+      if (teamOn(cur)) {
+        var tmap = cur.meta.teams || {}, keep = {};
+        if (ids.some(function (u) { return cur.players[u].bot; })) return { __err: 'โหมดทีมเล่นกับบอทไม่ได้ ลบบอทออกก่อน' };
+        var na = ids.filter(function (u) { return tmap[u] === 'tA'; }), nb = ids.filter(function (u) { return tmap[u] === 'tB'; });
+        if (na.length + nb.length !== ids.length) return { __err: 'ให้ทุกคนเลือกทีมก่อน' };
+        if (!na.length || !nb.length || na.length > 2 || nb.length > 2 || ids.length < 3) return { __err: 'เล่นเป็นทีมได้แบบ 2 ต่อ 2 หรือ 2 ต่อ 1 เท่านั้น' };
+        na.concat(nb).forEach(function (u) { keep[u] = tmap[u]; });
+        cur.meta.teams = keep; actors = ['tA', 'tB'];
+      }
+      var ng = A.newGame(actors, D().now(), lvOf(cur.meta.level)), tm = gameTime(cur.meta);
       if (tm) ng.time = tm;
       splitInto(cur, ng);
       cur.meta.status = 'playing';
@@ -712,6 +790,7 @@
     txOn(rootP() + code, function (cur) {
       if (cur.meta.status !== 'lobby') return cur;
       if (cur.players) delete cur.players[S.uid];
+      if (cur.meta.teams) delete cur.meta.teams[S.uid];
       var ids = cur.players ? sortedPlayers(cur) : [];
       var humans = ids.filter(function (u) { return !cur.players[u].bot; });
       if (!humans.length && !cur.meta.organizer) return null;
@@ -729,6 +808,7 @@
       cur.players = cur.players || {};
       if (cur.meta.status !== 'lobby') return { __err: 'เกมเริ่มไปแล้ว' };
       if (Object.keys(cur.players).length >= 4) return { __err: 'ห้องเต็มแล้ว (4 ที่)' };
+      if (cur.meta.team && !cur.meta.chal) return { __err: 'โหมดทีมเล่นกับบอทไม่ได้' };
       var n = 1; while (cur.players['bot' + n]) n++;
       cur.players['bot' + n] = { name: botName(n), joinedAt: D().now(), bot: true, level: lv };
       return cur;
@@ -822,9 +902,29 @@
   function game() { return S.room && S.room.game ? fullGame(S.room) : null; }
   function rackCountOf(gm, u) { var g = S.room && S.room.game; return S.room && S.room.secret ? (gm.racks[u] || []).length : (g && g.rackCount ? g.rackCount[u] || 0 : 0); }
   function bagCountOf(gm) { var g = S.room && S.room.game; return S.room && S.room.secret ? gm.bag.length : (g && g.bagCount != null ? g.bagCount : 0); }
-  function pname(u) { var p = S.room && S.room.players && S.room.players[u]; return p ? p.name : '?'; }
-  function pcolor(u) { return COLORS[Math.max(0, sortedPlayers(S.room).indexOf(u)) % 4]; }
-  function isMyTurn(gm) { return gm && !gm.over && gm.order[gm.turn] === S.uid; }
+  function pname(u) {
+    if (isTeamId(u)) { var ns = teamMembers(u).map(function (x) { return S.room.players[x].name; }); return 'ทีม ' + TEAM_L[u] + (ns.length ? ' (' + ns.join(', ') + ')' : ''); }
+    var p = S.room && S.room.players && S.room.players[u]; return p ? p.name : '?';
+  }
+  function pcolor(u) {
+    if (isTeamId(u)) return COLORS[u === 'tA' ? 0 : 1];
+    if (teamOn() && teamOf(u)) return pcolor(teamOf(u));
+    return COLORS[Math.max(0, sortedPlayers(S.room).indexOf(u)) % 4];
+  }
+  function isMyTurn(gm) { return gm && !gm.over && gm.order[gm.turn] === me(); }
+
+  /* ---------- โหมดทีม 2 ต่อ 2 หรือ 2 ต่อ 1 (เพื่อนในทีมใช้เบี้ยในมือชุดเดียวกัน) ----------
+     meta.team = true · meta.teams = {uid: 'tA' | 'tB'} · ในเกม ผู้เล่นของกติกา (gm.order, racks, scores) คือรหัสทีม tA / tB
+     สมาชิกคนไหนในทีมก็ลงเบี้ย ผ่าน หรือเปลี่ยนเบี้ยในตาของทีมได้ · ทีมถือว่าออกจากเกมเมื่อสมาชิกทุกคนออก */
+  var TEAM_L = { tA: 'A', tB: 'B' };
+  function isTeamId(u) { return u === 'tA' || u === 'tB'; }
+  function teamOn(room) { room = room || S.room; return !!(room && room.meta && room.meta.team && !room.meta.chal && !room.meta.solo); }
+  function teamOf(u, room) { room = room || S.room; var t = room && room.meta && room.meta.teams && room.meta.teams[u]; return isTeamId(t) ? t : null; }
+  function teamMembers(t, room) { room = room || S.room; return room && room.players ? sortedPlayers(room).filter(function (u) { return teamOf(u, room) === t; }) : []; }
+  /* ผู้เล่นของเครื่องนี้ในกติกาเกม: โหมดทีม = รหัสทีมของฉัน · ปกติ = รหัสของฉัน */
+  function me() { if (!S.watch && teamOn()) { var t = teamOf(S.uid); if (t) return t; } return S.uid; }
+  function actorOf(u) { return teamOn() ? teamOf(u) || u : u; }
+  function youT() { return isTeamId(me()) ? 'ทีมคุณ' : 'คุณ'; }
 
   function buildBoard() {
     if (S.built) return true;
@@ -930,7 +1030,7 @@
     var g;
     if (d.src === 'rack') { g = d.el.cloneNode(true); g.className = d.el.className.replace(/\b(sel|fresh)\b/g, ''); }
     else {
-      var k = (gm.racks[S.uid] || [])[d.i];
+      var k = (gm.racks[me()] || [])[d.i];
       g = document.createElement('div'); g.className = 'rtile' + (k === '?' ? ' blank' : '') + (A.show(d.f).length > 1 ? ' dual' : '');
       g.innerHTML = esc(A.show(d.f)) + (A.PTS[k] != null ? '<span class="p">' + A.PTS[k] + '</span>' : '');
     }
@@ -1010,7 +1110,7 @@
         if (gm.board[key]) { if (d.src === 'board') S.pending.push(d.pend); renderGame(); return; }
         /* ถ้าช่องนั้นมีเบี้ยที่เพิ่งวางอยู่ เบี้ยเดิมกลับแป้น */
         S.pending = S.pending.filter(function (p) { return !(p.r === cell.r && p.c === cell.c); });
-        var i = d.i, k = (gm.racks[S.uid] || [])[i];
+        var i = d.i, k = (gm.racks[me()] || [])[i];
         var put = function (f) {
           var g2 = game(); if (!canPlace(g2) || g2.board[key]) { renderGame(); return; }
           if (S.use3D) window.AMATH3D.flyFrom(pt.x, pt.y);
@@ -1082,11 +1182,11 @@
     var gm = game(); if (!gm) return;
     recTurn(gm);
     var boardReady = buildBoard();
-    var rack = gm.racks[S.uid] || [];
+    var rack = gm.racks[me()] || [];
     /* แป้นเปลี่ยน → รีเซ็ตการวาง และทำแอนิเมชันเบี้ยใหม่จากถุง */
     if (rack.join('|') !== S.rackSig) {
       var fresh = 0;
-      if (S.rackSig !== '' && gm.last && gm.last.uid === S.uid) {
+      if (S.rackSig !== '' && gm.last && gm.last.uid === me()) {
         var removed = gm.last.type === 'play' ? A.arr(gm.last.cells).length : gm.last.type === 'exchange' ? gm.last.count : 0;
         fresh = Math.max(0, rack.length - (S.prevRackLen - removed));
       } else if (S.rackSig === '' && gm.moveNo === 0 && !gm.log.length) fresh = rack.length;
@@ -1138,7 +1238,7 @@
       D3.setPendingState(check && assistOn() ? (check.ok ? 'ok' : 'bad') : 'none');
       D3.setHints(hints);
       D3.setBag(bagCountOf(gm));
-      var mi = gm.order.indexOf(S.uid), others = mi < 0 ? gm.order.slice() : gm.order.slice(mi + 1).concat(gm.order.slice(0, mi));
+      var mi = gm.order.indexOf(me()), others = mi < 0 ? gm.order.slice() : gm.order.slice(mi + 1).concat(gm.order.slice(0, mi));
       D3.setSeats(others.map(function (u) { return { name: pname(u), count: gm.gone && gm.gone[u] ? 0 : rackCountOf(gm, u), color: pcolor(u), turn: !gm.over && gm.order[gm.turn] === u }; }), mi < 0);
       if (gm.moveNo === 0 && !gm.log.length && S.introFor !== S.code) { S.introFor = S.code; D3.intro(); }
     } else if (boardReady) {
@@ -1161,13 +1261,13 @@
     st.classList.toggle('mine', mine);
     st.classList.remove('ok', 'bad');
     if (gm.over) st.textContent = 'จบเกมแล้ว';
-    else if (gm.gone && gm.gone[S.uid]) st.textContent = gm.goneWhy && gm.goneWhy[S.uid] === 'resign' ? 'คุณยอมแพ้แล้ว ดูการแข่งขันต่อได้' : 'คุณออกจากเกมนานเกิน 5 นาที จึงแพ้ในเกมนี้ ดูการแข่งขันต่อได้';
+    else if (gm.gone && gm.gone[me()]) st.textContent = gm.goneWhy && gm.goneWhy[me()] === 'resign' ? youT() + 'ยอมแพ้แล้ว ดูการแข่งขันต่อได้' : youT() + 'ออกจากเกมนานเกิน 5 นาที จึงแพ้ในเกมนี้ ดูการแข่งขันต่อได้';
     else if (check && assistOn()) {
       st.classList.add(check.ok ? 'ok' : 'bad');
       st.textContent = check.ok ? '✓ สมการถูกต้อง ลงแล้วได้ ' + check.score + ' คะแนน' + (check.bingo ? ' (รวมบิงโก)' : '') : '✗ ' + check.err;
     }
-    else if (mine && gm.time && gm.time.mode === 'total' && gm.time.over === 'skip' && clockLeft(gm, S.uid, D().now()) <= 0) st.textContent = 'เวลาของคุณหมดแล้ว ระบบจะข้ามตาให้อัตโนมัติ';
-    else if (mine) st.textContent = S.exMode ? 'แตะเบี้ยที่ต้องการเปลี่ยน แล้วกด ยืนยันเปลี่ยน' : 'ถึงตาคุณแล้ว ลากเบี้ยไปวางบนกระดาน แล้วกด ลงสมการ';
+    else if (mine && gm.time && gm.time.mode === 'total' && gm.time.over === 'skip' && clockLeft(gm, me(), D().now()) <= 0) st.textContent = 'เวลาของ' + youT() + 'หมดแล้ว ระบบจะข้ามตาให้อัตโนมัติ';
+    else if (mine) st.textContent = S.exMode ? 'แตะเบี้ยที่ต้องการเปลี่ยน แล้วกด ยืนยันเปลี่ยน' : 'ถึงตา' + youT() + 'แล้ว ลากเบี้ยไปวางบนกระดาน แล้วกด ลงสมการ' + (isTeamId(me()) ? ' (ปรึกษาเพื่อนในแชททีมได้)' : '');
     else st.textContent = S.room.players[gm.order[gm.turn]] && S.room.players[gm.order[gm.turn]].bot ? pname(gm.order[gm.turn]) + ' กำลังคิด…' : (S.watch ? 'ตาของ ' : 'รอ ') + pname(gm.order[gm.turn]) + ' คิดสมการ…';
 
     $('btnSubmit').disabled = !mine || !S.pending.length || S.busy;
@@ -1229,7 +1329,7 @@
     });
   }
   function showReact(u, e) {
-    var chip = $('gPlayers').querySelector('[data-u="' + (window.CSS && CSS.escape ? CSS.escape(u) : u) + '"]');
+    var cu = actorOf(u), chip = $('gPlayers').querySelector('[data-u="' + (window.CSS && CSS.escape ? CSS.escape(cu) : cu) + '"]');
     if (chip) {
       var b = document.createElement('span'); b.className = 'rx'; b.textContent = e; chip.appendChild(b);
       setTimeout(function () { b.remove(); }, 2600);
@@ -1369,8 +1469,8 @@
     var hist = A.arr(gm.hist);
     if (!hist.length || !S.room) return null;
     var k = recKey(), R = recLoad(k), pl = S.room.players || {}, names = {}, bots = {};
-    gm.order.forEach(function (u) { var p = pl[u] || {}; names[u] = p.name || '?'; if (p.bot) bots[u] = 1; });
-    var x = { id: k, at: Date.now(), lv: lvOf(gm.level), solo: !!S.solo, org: !!S.org, me: S.uid, names: names, bots: bots, order: gm.order.slice(), hist: hist, racks: R.r, sc: gm.scores, over: gm.over };
+    gm.order.forEach(function (u) { var p = pl[u] || {}; names[u] = isTeamId(u) ? pname(u) : p.name || '?'; if (p.bot) bots[u] = 1; });
+    var x = { id: k, at: Date.now(), lv: lvOf(gm.level), solo: !!S.solo, org: !!S.org, me: me(), names: names, bots: bots, order: gm.order.slice(), hist: hist, racks: R.r, sc: gm.scores, over: gm.over };
     var list = loadReplays().filter(function (r) { return r.id !== k; });
     list.unshift(x);
     while (list.length > RP_MAX) list.pop();
@@ -1554,7 +1654,7 @@
       box.dataset.k = key;
       box.innerHTML = gm.order.map(function (u) {
         var p = S.room.players[u] || {};
-        return '<div class="pchip' + (u === S.uid ? ' me' : '') + (p.pid && u !== S.uid ? ' mem' : '') + '" data-u="' + esc(u) + '">' + pAvatar(u, pname(u), pcolor(u), p.bot) +
+        return '<div class="pchip' + (u === me() ? ' me' : '') + (p.pid && u !== S.uid ? ' mem' : '') + (isTeamId(u) ? ' team' : '') + '" data-u="' + esc(u) + '" title="' + esc(pname(u)) + '">' + pAvatar(u, pname(u), pcolor(u), p.bot) +
           '<div class="meta"><div class="nm"><i class="dot"></i>' + esc(pname(u)) + pLv(u) + '</div><div class="sc" data-v="0">0</div><div class="rk"></div><div class="clk"></div><div class="ps"></div></div></div>';
       }).join('');
     }
@@ -1572,7 +1672,7 @@
     var now = D().now();
     Array.prototype.forEach.call(box.children, function (el) {
       var u = el.dataset.u, p = S.room.players[u] || {}, ps = el.querySelector('.ps');
-      var gone = !!(gm.gone && gm.gone[u]), off = !gone && !p.bot && !(u === S.uid && !S.watch) ? awayOf(S.room, u, now) : null;
+      var gone = !!(gm.gone && gm.gone[u]), off = !gone && !p.bot && !(u === me() && !S.watch) ? awayOf(S.room, u, now) : null;
       el.classList.toggle('gone', gone);
       el.classList.toggle('off', !!off);
       var txt = '';
@@ -1698,8 +1798,8 @@
   function turnBanner(gm) {
     if (!gm || gm.over || $('scrGame').classList.contains('hidden')) return;
     var u = gm.order[gm.turn], fx = $('fx'), b = document.createElement('div');
-    b.className = 'turnb' + (u === S.uid ? ' me' : '');
-    b.innerHTML = u === S.uid ? 'ถึงตาคุณแล้ว!' : 'ตาของ <span style="color:' + pcolor(u) + '">' + esc(pname(u)) + '</span>';
+    b.className = 'turnb' + (u === me() ? ' me' : '');
+    b.innerHTML = u === me() ? 'ถึงตา' + youT() + 'แล้ว!' : 'ตาของ <span style="color:' + pcolor(u) + '">' + esc(pname(u)) + '</span>';
     fx.appendChild(b); setTimeout(function () { b.remove(); }, 1700);
   }
 
@@ -1709,7 +1809,7 @@
   function announce(gm) {
     var e = gm.last, now = Date.now(), lag = Math.max(0, (S.fxUntil || 0) - now);
     if (e.type !== 'play') { SFX.play('soft'); S.lastAnnounce = Math.max(300, lag); return S.lastAnnounce; }
-    SFX.play(e.uid === S.uid ? 'good' : 'drop');
+    SFX.play(e.uid === me() ? 'good' : 'drop');
     var g0 = game() || gm, cells = A.arr(e.cells), start = S.use3D ? 650 : 150, code0 = S.code, plan = brkPlan(e, g0);
     S.fxUntil = now + lag + start + plan.t + (e.bingo ? 2600 : 1700);
     setTimeout(function () {
@@ -1763,7 +1863,7 @@
     fx.appendChild(el); setTimeout(function () { el.classList.add('out'); }, 2600); setTimeout(function () { el.remove(); }, 3000);
   }
   function logText(e, forToast) {
-    var who = e.uid === S.uid ? (forToast ? 'คุณ' : 'ฉัน') : pname(e.uid);
+    var who = e.uid === me() ? (isTeamId(me()) ? (forToast ? 'ทีมคุณ' : 'ทีมเรา') : (forToast ? 'คุณ' : 'ฉัน')) : pname(e.uid);
     if (e.type === 'play') return who + ' ลง ' + e.text + ' ได้ ' + e.score + ' คะแนน' + (e.bingo ? ' (บิงโก +40)' : '');
     if (e.type === 'exchange') return who + ' เปลี่ยนเบี้ย ' + e.count + ' ตัว';
     if (e.type === 'timeout') return who + ' หมดเวลา (ผ่าน)';
@@ -1789,17 +1889,17 @@
 
   /* ---------------- การวางเบี้ย ---------------- */
   /* ---------- ขอยอมแพ้ ---------- */
-  function canResign(gm) { return !!(gm && !gm.over && !S.watch && S.room && S.room.meta.status === 'playing' && A.arr(gm.order).indexOf(S.uid) >= 0 && !(gm.gone && gm.gone[S.uid])); }
+  function canResign(gm) { return !!(gm && !gm.over && !S.watch && S.room && S.room.meta.status === 'playing' && A.arr(gm.order).indexOf(me()) >= 0 && !(gm.gone && gm.gone[me()])); }
   function askResign() {
     var gm = game(); if (!canResign(gm)) return;
-    var others = A.arr(gm.order).filter(function (u) { return u !== S.uid && !(gm.gone && gm.gone[u]); }).length;
-    var txt = others >= 2 ? 'คุณจะแพ้และออกจากการแข่งขันนี้ ผู้เล่นคนอื่นจะเล่นต่อจนจบเกม' : 'เกมจะจบทันที และคุณเป็นฝ่ายแพ้';
+    var mine = me(), others = A.arr(gm.order).filter(function (u) { return u !== mine && !(gm.gone && gm.gone[u]); }).length;
+    var txt = others >= 2 ? 'คุณจะแพ้และออกจากการแข่งขันนี้ ผู้เล่นคนอื่นจะเล่นต่อจนจบเกม' : isTeamId(mine) ? 'เกมจะจบทันที และทีมของคุณเป็นฝ่ายแพ้ (ยอมแพ้แทนทั้งทีม)' : 'เกมจะจบทันที และคุณเป็นฝ่ายแพ้';
     confirmBox('ยืนยันขอยอมแพ้?', txt, function () {
       if (S.drag) cancelDrag(false);
       S.pending = [];
       txOn(rootP() + S.code, function (cur) {
         if (!cur.game) return { __err: 'ไม่พบเกม' };
-        var g = fullGame(cur), r = A.applyForfeit(g, S.uid, D().now(), isHumanIn(cur), 'resign');
+        var g = fullGame(cur), r = A.applyForfeit(g, mine, D().now(), isHumanIn(cur), 'resign');
         if (r.err) return { __err: r.err };
         return splitInto(cur, g);
       }).then(function (r) { if (!r.ok) toast(r.err || 'ยอมแพ้ไม่สำเร็จ', true); });
@@ -1810,7 +1910,7 @@
   /* แตะเบี้ยว่าง / เบี้ยคู่ ที่วางบนกระดานแล้ว เพื่อเลือกค่าใหม่ */
   function repickFace(p) {
     var gm = game(); if (!canPlace(gm)) return;
-    var k = (gm.racks[S.uid] || [])[p.i];
+    var k = (gm.racks[me()] || [])[p.i];
     if (!A.needsChoice(k)) return;
     pickFace(k, function (f) {
       if (S.pending.indexOf(p) < 0 || !canPlace(game())) return;
@@ -1831,7 +1931,7 @@
 
   function submit() {
     var gm = game(); if (!isMyTurn(gm) || !S.pending.length || S.busy) return;
-    var rack = gm.racks[S.uid];
+    var rack = gm.racks[me()];
     var v = A.validateMove(gm.board, S.pending.map(function (p) { return { r: p.r, c: p.c, k: rack[p.i], f: p.f }; }), gm.level);
     if (!v.ok) {
       toast(v.err + ' (เบี้ยกลับแป้นแล้ว)', true); SFX.play('error');
@@ -1839,12 +1939,12 @@
       setTimeout(function () { S.pending = []; renderGame(); }, S.use3D ? 450 : 0);
       return;
     }
-    var moveNo = gm.moveNo, pl = S.pending.map(function (p) { return { i: p.i, r: p.r, c: p.c, f: p.f }; });
+    var moveNo = gm.moveNo, actor = me(), pl = S.pending.map(function (p) { return { i: p.i, r: p.r, c: p.c, f: p.f }; });
     S.busy = true; renderGame();
     txGame(S.code, function (cur) {
       var g = A.norm(cur);
       if (g.moveNo !== moveNo) return { __err: 'ตานี้เปลี่ยนไปแล้ว' };
-      var r = A.applyPlay(g, S.uid, pl, D().now());
+      var r = A.applyPlay(g, actor, pl, D().now());
       if (r.err) return { __err: r.err };
       return g;
     }).then(function (r) { S.busy = false; if (!r.ok) { toast(r.err || 'ลงไม่สำเร็จ', true); SFX.play('error'); } renderGame(); });
@@ -1852,11 +1952,11 @@
   function doPass() {
     var gm = game(); if (!isMyTurn(gm)) return;
     confirmBox('ผ่านตานี้?', 'คุณจะไม่ได้ลงเบี้ยในตานี้', function () {
-      var moveNo = gm.moveNo;
+      var moveNo = gm.moveNo, actor = me();
       txGame(S.code, function (cur) {
         var g = A.norm(cur);
         if (g.moveNo !== moveNo) return { __err: 'ตานี้เปลี่ยนไปแล้ว' };
-        var r = A.applyPass(g, S.uid, D().now()); if (r.err) return { __err: r.err };
+        var r = A.applyPass(g, actor, D().now()); if (r.err) return { __err: r.err };
         return g;
       }).then(function (r) { if (!r.ok) toast(r.err, true); });
     });
@@ -1871,11 +1971,11 @@
     var gm = game(); var idx = Object.keys(S.exSel).map(Number);
     if (!idx.length) { toast('แตะเลือกเบี้ยที่ต้องการเปลี่ยนก่อน', true); return; }
     confirmBox('เปลี่ยนเบี้ย ' + idx.length + ' ตัว?', 'การเปลี่ยนเบี้ยจะเสีย 1 ตา', function () {
-      var moveNo = gm.moveNo;
+      var moveNo = gm.moveNo, actor = me();
       txGame(S.code, function (cur) {
         var g = A.norm(cur);
         if (g.moveNo !== moveNo) return { __err: 'ตานี้เปลี่ยนไปแล้ว' };
-        var r = A.applyExchange(g, S.uid, idx, D().now()); if (r.err) return { __err: r.err };
+        var r = A.applyExchange(g, actor, idx, D().now()); if (r.err) return { __err: r.err };
         return g;
       }).then(function (r) { S.exMode = false; S.exSel = {}; if (!r.ok) toast(r.err, true); renderGame(); });
     });
@@ -1895,7 +1995,7 @@
     var chip = document.querySelector('.pchip.turn');
     if (chip) { chip.style.setProperty('--p', Math.max(0, Math.min(1, (lim / 1000 - Math.max(0, (D().now() - (gm.turnStart || 0)) / 1000)) / (lim / 1000))).toFixed(3)); chip.classList.toggle('warn', s <= 15); }
     if (S.use3D) window.AMATH3D.setClock(el.textContent, s <= 15);
-    if (s <= 10 && s > 0 && S.lastTickSec !== s && S.room.game.order && A.arr(S.room.game.order)[S.room.game.turn || 0] === S.uid) { S.lastTickSec = s; SFX.play('tick'); }
+    if (s <= 10 && s > 0 && S.lastTickSec !== s && S.room.game.order && A.arr(S.room.game.order)[S.room.game.turn || 0] === me()) { S.lastTickSec = s; SFX.play('tick'); }
     if (left <= -1 && S.timeoutTried !== gm.moveNo && (!S.watch || S.org)) {
       S.timeoutTried = gm.moveNo;
       var moveNo = gm.moveNo;
@@ -1924,7 +2024,7 @@
     });
     if (S.use3D) window.AMATH3D.setClock(el.textContent, left <= 60000);
     var sec = Math.ceil(left / 1000);
-    if (sec <= 10 && sec > 0 && S.lastTickSec !== sec && cu === S.uid) { S.lastTickSec = sec; SFX.play('tick'); }
+    if (sec <= 10 && sec > 0 && S.lastTickSec !== sec && cu === me()) { S.lastTickSec = sec; SFX.play('tick'); }
     /* ข้ามตาอัตโนมัติเมื่อเวลาหมด (ถ้าตั้งค่าไว้แบบนี้) */
     if (gm.time.over === 'skip' && left <= 0 && S.timeoutTried !== gm.moveNo && (!S.watch || S.org)) {
       S.timeoutTried = gm.moveNo;
@@ -1964,7 +2064,14 @@
     var who = S.room && S.room.meta && S.room.meta.organizer ? 'ผู้คุมเกม' : 'เจ้าของห้อง';
     $('chatNote').textContent = host ? 'แชทปิดอยู่ ผู้เล่นและผู้ชมส่งข้อความไม่ได้ (คุณยังส่งได้)' : who + 'ปิดแชทอยู่';
     $('chatNote').classList.toggle('hidden', !off);
-    var can = chatAllowed();
+    var can = chatAllowed(), myT = chatTeam();
+    if (!myT) S.chatTeam = false;
+    $('chatTm').classList.toggle('hidden', !myT);
+    $('chatTm').classList.toggle('on', !!S.chatTeam);
+    $('chatTm').title = S.chatTeam ? 'กำลังส่งเฉพาะในทีม (แตะเพื่อส่งถึงทุกคน)' : 'แตะเพื่อส่งเฉพาะในทีม';
+    $('chatText').placeholder = S.chatTeam ? 'ข้อความถึงเพื่อนในทีม ' + TEAM_L[myT] + '…' : 'พิมพ์ข้อความ…';
+    /* ทีมของฉันเปลี่ยน (ในห้องรอ) → วาดรายการแชทใหม่ เพื่อซ่อน/แสดงข้อความในทีม */
+    if (S.chat && S.chat.raw && S.chat.tm !== myT) renderChat(S.chat.raw);
     $('chatText').disabled = !can; $('chatSend').disabled = !can; $('chatEmo').disabled = !can;
     $('chatQuick').classList.toggle('dim', !can);
     $('chatPin').classList.toggle('on', !!S.chatPin);
@@ -1991,9 +2098,14 @@
     S.unread = n;
     ['chatBadge', 'chatBadge2'].forEach(function (id) { var b = $(id); b.textContent = n > 9 ? '9+' : n; b.classList.toggle('hidden', !n); });
   }
+  /* ทีมของฉันสำหรับแชทในทีม (เฉพาะผู้เล่นในโหมดทีม) */
+  function chatTeam() { return S.room && !S.watch && teamOn() ? teamOf(S.uid) : null; }
   function renderChat(v) {
     if (!S.chat) return;
-    var msgs = Object.keys(v).sort().map(function (k) { return v[k]; }).filter(function (m) { return m && typeof m.t === 'string'; });
+    var myT = chatTeam();
+    S.chat.raw = v; S.chat.tm = myT;
+    /* ข้อความในทีม (tm) แสดงเฉพาะสมาชิกทีมนั้น */
+    var msgs = Object.keys(v).sort().map(function (k) { return v[k]; }).filter(function (m) { return m && typeof m.t === 'string' && (!m.tm || m.tm === myT); });
     var first = S.chat.seen === null;
     S.chat.msgs = msgs;
     if (first) S.chat.seen = lastTs();
@@ -2002,8 +2114,8 @@
       var mine = m.u === S.uid, role = m.r === 'o' ? ' org' : m.r === 'w' ? ' watch' : '';
       var col = m.r === 'p' && room.players && room.players[m.u] ? pcolor(m.u) : '';
       var emo = /^(\p{Extended_Pictographic}|\p{Emoji_Component}|\u200d|\ufe0f|\s)+$/u.test(m.t) && m.t.length <= 12;
-      var tag = m.r === 'o' ? '🎖 ' : m.r === 'w' ? '👁 ' : '';
-      return '<li class="cm' + (mine ? ' me' : '') + role + (emo ? ' emo' : '') + '"><span class="cn"' + (col ? ' style="color:' + col + '"' : '') + '>' + tag + esc(m.n || '') + '</span><span class="ct">' + esc(m.t) + '</span></li>';
+      var tag = (m.tm ? '👥 ทีม · ' : '') + (m.r === 'o' ? '🎖 ' : m.r === 'w' ? '👁 ' : '');
+      return '<li class="cm' + (mine ? ' me' : '') + role + (m.tm ? ' tm' : '') + (emo ? ' emo' : '') + '"><span class="cn"' + (col ? ' style="color:' + col + '"' : '') + '>' + tag + esc(m.n || '') + '</span><span class="ct">' + esc(m.t) + '</span></li>';
     }).join('') : '<li class="chat-empty">ยังไม่มีข้อความ ทักทายกันได้เลย 👋</li>';
     var l = $('chatList'); l.scrollTop = l.scrollHeight;
     if (S.chatOpen) { S.chat.seen = lastTs(); setUnread(0); return; }
@@ -2016,7 +2128,9 @@
     if (!text || !S.code || !chatAllowed()) return;
     var role = S.org ? 'o' : S.watch ? 'w' : 'p';
     var name = myName() || (role === 'w' ? 'ผู้ชม' : 'ผู้เล่น');
-    var p = D().push(rootP() + S.code + '/chat', { u: S.uid, n: name.slice(0, 16), r: role, t: text, ts: D().now() });
+    var msg = { u: S.uid, n: name.slice(0, 16), r: role, t: text, ts: D().now() }, myT = chatTeam();
+    if (S.chatTeam && myT) msg.tm = myT;
+    var p = D().push(rootP() + S.code + '/chat', msg);
     if (p && p.catch) p.catch(function () { toast('ส่งข้อความไม่ได้', true); });
   }
   function bindChat() {
@@ -2025,6 +2139,7 @@
     S.chatPin = localStorage.getItem('amath_chatpin') === '1';
     $('chatBtn').onclick = $('btnChatBar').onclick = function () { if (S.chatOpen) closeChat(); else openChat(); };
     $('chatClose').onclick = closeChat;
+    $('chatTm').onclick = function () { S.chatTeam = !S.chatTeam && !!chatTeam(); updateChatUI(); $('chatText').focus(); };
     $('chatPin').onclick = function () { S.chatPin = !S.chatPin; localStorage.setItem('amath_chatpin', S.chatPin ? '1' : '0'); updateChatUI(); };
     $('chatOff').onclick = function () { if (!chatHost()) return; D().set(rootP() + S.code + '/meta/chatOff', !(S.room.meta && S.room.meta.chatOff)); };
     $('chatEmo').onclick = function () { $('chatEmoji').classList.toggle('hidden'); };
@@ -2043,10 +2158,10 @@
   /* ---------------- จบเกม ---------------- */
   /* ผลของฉัน: win / draw / lose (ผู้ชม/ผู้คุมเกม = watch) */
   function endOutcome(list) {
-    var me = list.filter(function (x) { return x.uid === S.uid; })[0];
+    var mine = me(), my = list.filter(function (x) { return x.uid === mine; })[0];
     var top = list.filter(function (x) { return x.rank === 1 && !x.gone; });
-    if (S.watch || !me) return { kind: 'watch', top: top };
-    if (me.rank === 1 && !me.gone) return { kind: top.length > 1 ? 'draw' : 'win', top: top };
+    if (S.watch || !my) return { kind: 'watch', top: top };
+    if (my.rank === 1 && !my.gone) return { kind: top.length > 1 ? 'draw' : 'win', top: top };
     return { kind: 'lose', top: top };
   }
   function confetti(ms) {
@@ -2068,9 +2183,9 @@
     var o = endOutcome(list), names = o.top.map(function (x) { return x.name; }).join(' และ '), h = $('enHero');
     h.className = 'en-hero ' + o.kind;
     var html;
-    if (o.kind === 'win') html = '<div class="en-burst"></div><div class="en-ic">🏆</div><div class="en-stars"><i>⭐</i><i>✨</i><i>⭐</i></div><h3>ยินดีด้วย! คุณชนะ</h3><p>เก่งมาก ฝีมือการคิดเลขยอดเยี่ยม</p>';
-    else if (o.kind === 'draw') html = '<div class="en-burst"></div><div class="en-ic">🤝</div><h3>เสมอกัน!</h3><p>คะแนนสูงสุดเท่ากับ ' + esc(o.top.filter(function (x) { return x.uid !== S.uid; }).map(function (x) { return x.name; }).join(' และ ')) + '</p>';
-    else if (o.kind === 'lose') html = '<div class="en-cloud">☁️<span class="rain"><i></i><i></i><i></i><i></i><i></i></span></div><div class="en-ic sad">😢</div><h3>เสียใจด้วย คุณแพ้</h3><p>' + (names ? 'ผู้ชนะคือ ' + esc(names) + ' · ' : '') + 'ไม่เป็นไร สู้ใหม่ครั้งหน้า!</p>';
+    if (o.kind === 'win') html = '<div class="en-burst"></div><div class="en-ic">🏆</div><div class="en-stars"><i>⭐</i><i>✨</i><i>⭐</i></div><h3>ยินดีด้วย! ' + youT() + 'ชนะ</h3><p>เก่งมาก ฝีมือการคิดเลขยอดเยี่ยม</p>';
+    else if (o.kind === 'draw') html = '<div class="en-burst"></div><div class="en-ic">🤝</div><h3>เสมอกัน!</h3><p>คะแนนสูงสุดเท่ากับ ' + esc(o.top.filter(function (x) { return x.uid !== me(); }).map(function (x) { return x.name; }).join(' และ ')) + '</p>';
+    else if (o.kind === 'lose') html = '<div class="en-cloud">☁️<span class="rain"><i></i><i></i><i></i><i></i><i></i></span></div><div class="en-ic sad">😢</div><h3>เสียใจด้วย ' + youT() + 'แพ้</h3><p>' + (names ? 'ผู้ชนะคือ ' + esc(names) + ' · ' : '') + 'ไม่เป็นไร สู้ใหม่ครั้งหน้า!</p>';
     else html = '<div class="en-burst"></div><div class="en-ic">🏆</div><h3>' + (o.top.length > 1 ? 'เสมอกัน: ' : 'ผู้ชนะ: ') + esc(names || '-') + '</h3><p>จบการแข่งขัน</p>';
     h.innerHTML = html;
     if (o.kind === 'lose') SFX.play('lose'); else { SFX.play('win'); confetti(); }
@@ -2081,13 +2196,13 @@
     $('enReason').textContent = ov.reason === 'out'
       ? pname(ov.by) + ' ลงเบี้ยหมดมือ ได้คะแนนเพิ่ม 2 เท่าของเบี้ยที่เหลือในมือทุกคน'
       : ov.reason === 'forfeit' ? pname(ov.by) + ' ออกจากเกมนานเกิน 5 นาที จึงแพ้ และเกมจบลง'
-      : ov.reason === 'resign' ? (ov.by === S.uid ? 'คุณขอยอมแพ้ เกมจบลง' : pname(ov.by) + ' ขอยอมแพ้ เกมจบลง')
+      : ov.reason === 'resign' ? (ov.by === me() ? youT() + 'ขอยอมแพ้ เกมจบลง' : pname(ov.by) + ' ขอยอมแพ้ เกมจบลง')
       : 'ทุกคนไม่ได้ลงเบี้ยติดกัน 3 รอบ หักคะแนนเท่ากับเบี้ยที่เหลือในมือ';
     var list = rankList(gm), max = Math.max(1, Math.max.apply(null, list.map(function (x) { return x.score; })));
     var medal = ['', '🥇', '🥈', '🥉', ''];
     $('enRank').innerHTML = list.map(function (x) {
       var a = adj[x.uid] || 0, pn = (ov.pen || {})[x.uid] || 0;
-      return '<li><span class="no">' + (medal[x.rank] || x.rank) + '</span><span class="nm">' + esc(x.name) + (x.uid === S.uid ? ' (ฉัน)' : '') +
+      return '<li><span class="no">' + (medal[x.rank] || x.rank) + '</span><span class="nm">' + esc(x.name) + (x.uid === me() ? (isTeamId(x.uid) ? ' (ทีมเรา)' : ' (ฉัน)') : '') +
         '<small>' + (x.gone ? (gm.goneWhy && gm.goneWhy[x.uid] === 'resign' ? 'ยอมแพ้' : 'ออกจากเกมเกิน 5 นาที (แพ้)') : endAdjText(a, pn)) + '</small>' +
         '<span class="bar"><i style="background:' + x.color + '" data-w="' + Math.max(2, Math.round(Math.max(0, x.score) / max * 100)) + '"></i></span></span>' +
         '<span class="sc" data-v="' + x.score + '">0</span></li>';
@@ -2118,15 +2233,16 @@
     countTo($('stGames'), st.games || 0); countTo($('stWins'), st.wins || 0); countTo($('stBest'), st.best || 0); countTo($('stBingo'), st.bingos || 0);
   }
   function recordStats(gm, list) {
-    if (S.watch || gm.order.indexOf(S.uid) < 0) return;
+    var mine = me();
+    if (S.watch || gm.order.indexOf(mine) < 0) return;
     var key = S.code + ':' + ((S.room && S.room.meta && S.room.meta.createdAt) || '');
     var st = getStats();
     if (st.last === key) return;
-    var me = list.filter(function (x) { return x.uid === S.uid; })[0];
+    var mr = list.filter(function (x) { return x.uid === mine; })[0];
     st.last = key; st.games = (st.games || 0) + 1;
-    if (me && me.rank === 1) st.wins = (st.wins || 0) + 1;
-    if (me) st.best = Math.max(st.best || 0, me.score);
-    st.bingos = (st.bingos || 0) + gm.log.filter(function (e) { return e.uid === S.uid && e.bingo; }).length;
+    if (mr && mr.rank === 1) st.wins = (st.wins || 0) + 1;
+    if (mr) st.best = Math.max(st.best || 0, mr.score);
+    st.bingos = (st.bingos || 0) + gm.log.filter(function (e) { return e.uid === mine && e.bingo; }).length;
     localStorage.setItem('amath_stats', JSON.stringify(st));
   }
 
@@ -2505,17 +2621,19 @@
   function creditXp(gm, list) {
     var el = $('enXp');
     el.classList.add('hidden');
-    if (S.watch || A.arr(gm.order).indexOf(S.uid) < 0) return;
+    var mine = me();
+    if (S.watch || A.arr(gm.order).indexOf(mine) < 0) return;
     if (!ME) { el.innerHTML = '⭐ <button type="button" class="btn link" id="enJoin">สมัครสมาชิก</button> เพื่อสะสม XP เลื่อน Level และขึ้นตารางอันดับ'; el.classList.remove('hidden'); $('enJoin').onclick = function () { modal('mdEnd', false); goHome(true); openAuth('signup'); }; return; }
     var key = (S.solo ? 's' : 'r') + S.code + ':' + ((S.room && S.room.meta && S.room.meta.createdAt) || '');
     if (ME.lastGame === key) return;
-    var humans = A.arr(gm.order).filter(function (u) { var p = S.room && S.room.players && S.room.players[u]; return p && !p.bot; }).length;
-    var xp = A.xpFor(gm, S.uid, S.solo || humans < 2);
-    var me = list.filter(function (x) { return x.uid === S.uid; })[0] || {};
-    var bi = A.arr(gm.log).filter(function (e) { return e.uid === S.uid && e.bingo; }).length;
+    /* โหมดทีม: สมาชิกทุกคนได้ XP ตามผลของทีม */
+    var human = isHumanIn(S.room || {}), humans = A.arr(gm.order).filter(human).length;
+    var xp = A.xpFor(gm, mine, S.solo || humans < 2);
+    var mr = list.filter(function (x) { return x.uid === mine; })[0] || {};
+    var bi = A.arr(gm.log).filter(function (e) { return e.uid === mine && e.bingo; }).length;
     var m = clone(ME), pid = ME.pid, P = 'amath/mem/' + pid + '/', R = 'amath/ranks/' + pid + '/', o = {}, before = A.levelOf(m.xp || 0);
-    m.xp = (m.xp || 0) + xp; m.g = (m.g || 0) + 1; m.w = (m.w || 0) + (me.rank === 1 && !me.gone ? 1 : 0);
-    m.b = Math.min(3000, Math.max(m.b || 0, me.score || 0)); m.bi = (m.bi || 0) + Math.min(10, bi); m.lastGame = key;
+    m.xp = (m.xp || 0) + xp; m.g = (m.g || 0) + 1; m.w = (m.w || 0) + (mr.rank === 1 && !mr.gone ? 1 : 0);
+    m.b = Math.min(3000, Math.max(m.b || 0, mr.score || 0)); m.bi = (m.bi || 0) + Math.min(10, bi); m.lastGame = key;
     /* XP เดือนนี้ (ตารางอันดับรายเดือน) */
     var mk = monthKey(); m.mx = (m.mk === mk ? (m.mx || 0) : 0) + xp; m.mk = mk;
     var nb = bdNew(m); m.bd = nb[1];
@@ -3281,6 +3399,8 @@
     $('enHome').onclick = function () { goHome(true); };
     $('enBoard').onclick = function () { modal('mdEnd', false); if (S.use3D) window.AMATH3D.clearPodium(); };
     $('mnQuality').onchange = function () { localStorage.setItem('amath_quality', $('mnQuality').value); if (S.use3D) window.AMATH3D.setQuality($('mnQuality').value); showQuality(); };
+    $('lbTeam').onchange = function () { setTeamMode($('lbTeam').checked); };
+    $('lbPlayers').addEventListener('click', function (e) { var b = e.target.closest('[data-tm]'); if (b && S.room && S.room.meta.status === 'lobby') pickTeam(b.dataset.tmu, b.dataset.tm); });
     $('lbAssist').onchange = function () { var v = $('lbAssist').checked; txOn(rootP() + S.code, function (cur) { cur.meta.assist = v; return cur; }); };
     window.addEventListener('resize', function () { if (S.built) sizeBoard(); });
     setInterval(tick, 500);

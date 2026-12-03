@@ -1559,3 +1559,20 @@ body.pj-on { overflow: hidden; }
   .home-row2 .t10-list .rk-xp { grid-row: 2; grid-column: 4; min-width: 0; font-size: 0.8125rem; }
   .home-row2 .t10-list li.rk-empty { display: flex; }
 }
+
+/* ---------- โหมดทีม 2 ต่อ 2 ---------- */
+.plist li.tm-tA { border-left: 0.25rem solid #e74c3c; }
+.plist li.tm-tB { border-left: 0.25rem solid #2f86d6; }
+.plist li.tm-none { border-left: 0.25rem dashed var(--line2); }
+.tmpick { display: inline-flex; gap: 0.25rem; flex: none; }
+.tmpick button { width: 2rem; height: 2rem; border-radius: 0.625rem; border: 1px solid var(--line2); background: transparent; color: var(--muted); font: inherit; font-weight: 700; cursor: pointer; }
+.tmpick button.tA.on { background: #e74c3c; border-color: #e74c3c; color: #fff; }
+.tmpick button.tB.on { background: #2f86d6; border-color: #2f86d6; color: #fff; }
+.tmtag { flex: none; font-size: 0.75rem; font-weight: 700; padding: 0.125rem 0.5rem; border-radius: 1rem; background: var(--line); color: var(--muted); }
+.tmtag.tA { background: rgba(231, 76, 60, .15); color: #e74c3c; }
+.tmtag.tB { background: rgba(47, 134, 214, .15); color: #2f86d6; }
+.team-hint { margin: 0.25rem 0 0.5rem; }
+.avatar.tav { background: var(--c); color: #fff; font-weight: 800; }
+.chat-in .chat-tm.on { background: var(--accent, #22d3ee); color: #fff; border-radius: 0.625rem; }
+.chat-list .cm.tm { border-style: dashed; }
+.chat-list .cm.tm .cn { font-weight: 700; }
