@@ -3,7 +3,7 @@
   "short_name": "A-MATH",
   "description": "เกมต่อสมการคณิตศาสตร์ เล่นออนไลน์ 2–4 คน ฝึกกับบอท เข้าชมการแข่งขัน",
   "lang": "th",
-  "id": "./index.html",
+  "id": "/A-MATH/",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

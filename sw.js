@@ -14,7 +14,8 @@ self.addEventListener('install', function (e) {
 });
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (ks) {
-    return Promise.all(ks.filter(function (k) { return k !== CACHE; }).map(function (k) { return caches.delete(k); }));
+    /* ลบเฉพาะที่เก็บรุ่นเก่าของ A-MATH เท่านั้น ไม่ยุ่งกับเกมอื่นที่อยู่บนเว็บไซต์เดียวกัน (github.io เดียวกัน) */
+    return Promise.all(ks.filter(function (k) { return k.indexOf('amath-') === 0 && k !== CACHE; }).map(function (k) { return caches.delete(k); }));
   }).then(function () { return self.clients.claim(); }));
 });
 function cdn(url) {
