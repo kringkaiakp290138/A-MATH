@@ -1596,3 +1596,8 @@ body:not(.is3d) .stage .stagebtns { position: static; float: right; flex-directi
   body:not(.is3d) .stage .stagebtns { position: absolute; top: 0.625rem; right: 0.625rem; float: none; flex-direction: column; align-items: flex-end; margin: 0; }
   body:not(.is3d) .board-wrap { margin: 0; }
 }
+
+/* ช่องชื่อที่ยังไม่ได้กรอก (กดเล่นกับบอทโดยไม่มีชื่อ) */
+#inName.need { border-color: var(--danger, #e5484d); box-shadow: 0 0 0 0.1875rem rgba(229, 72, 77, .18); animation: needShake .4s; }
+@keyframes needShake { 20%, 60% { transform: translateX(-0.375rem); } 40%, 80% { transform: translateX(0.375rem); } }
+@media (prefers-reduced-motion: reduce) { #inName.need { animation: none; } }

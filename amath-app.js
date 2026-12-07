@@ -824,7 +824,15 @@
   /* เล่นคนเดียวกับบอท: สร้างเกมในเครื่องแล้วเริ่มทันที */
   function openSolo() {
     var name = myName();
-    if (!name) { homeMsg('กรุณาพิมพ์ชื่อก่อน'); return; }
+    /* ไม่ได้พิมพ์ชื่อ: แจ้งเตือนให้เห็นทันที แล้วพาไปที่ช่องชื่อ */
+    if (!name) {
+      toast('กรุณาระบุชื่อผู้เล่นก่อน', true);
+      var inp = $('inName');
+      inp.classList.remove('need'); void inp.offsetWidth; inp.classList.add('need');
+      try { inp.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { }
+      inp.focus({ preventScroll: true });
+      return;
+    }
     homeMsg(''); $('bsMsg').textContent = ''; $('bsGameLv').value = lvOf(localStorage.getItem('amath_glv')); swapDefMin($('bsTotal'), $('bsGameLv').value === 'primary' ? 'secondary' : 'primary', $('bsGameLv').value); S.bsLv = $('bsGameLv').value; modal('mdBot', true);
   }
   function startSolo() {
@@ -3416,6 +3424,7 @@
     $('lbTime').onchange = setTime;
     $('btnStart').onclick = startGame;
     $('btnBot').onclick = openSolo;
+    $('inName').addEventListener('input', function () { $('inName').classList.remove('need'); });
     $('bsStart').onclick = startSolo;
     $('bsCancel').onclick = function () { modal('mdBot', false); };
     var lvHint = { easy: 'ลงสมการสั้น ๆ เหมาะกับคนเพิ่งหัดเล่น', medium: 'เลือกสมการที่ได้คะแนนดีพอสมควร', hard: 'หาทางที่ได้คะแนนสูงสุด ใช้ช่องพิเศษและทำบิงโกเก่ง' };
