@@ -3423,6 +3423,8 @@
     $('rlClose').onclick = function () { modal('mdRules', false); };
     $('lbTime').onchange = setTime;
     $('btnStart').onclick = startGame;
+    /* ปีลิขสิทธิ์ (พ.ศ.) ที่ส่วนท้ายหน้าแรก */
+    $('footYear').textContent = new Date().getFullYear() + 543;
     $('btnBot').onclick = openSolo;
     $('inName').addEventListener('input', function () { $('inName').classList.remove('need'); });
     $('bsStart').onclick = startSolo;
