@@ -2516,6 +2516,9 @@
     return DB.authOut().then(function (uid) { ME = null; socialStop(); switched(uid); }, function () { });
   }
   function logout() {
+    /* ล้างช่องรหัสผ่านเสมอ · ชื่อผู้ใช้เก็บไว้เฉพาะเมื่อเลือก "จดจำฉัน" */
+    $('liPass').value = '';
+    if (!localStorage.getItem('amath_last_user')) $('liName').value = '';
     return DB.authOut().then(function (uid) {
       ME = null; socialStop(); switched(uid);
       $('inName').value = localStorage.getItem('amath_guest_name') || '';
@@ -2530,7 +2533,14 @@
     $('auLogin').classList.toggle('hidden', t !== 'login'); $('auSignup').classList.toggle('hidden', t !== 'signup'); $('auRecover').classList.toggle('hidden', t !== 'recover');
     $('auMsg').textContent = '';
   }
-  function openAuth(t) { authTab(t); modal('mdAuth', true); setTimeout(function () { var f = $(t === 'signup' ? 'suName' : t === 'recover' ? 'rcName' : 'liName'); if (f) f.focus(); }, 50); }
+  function openAuth(t) {
+    authTab(t);
+    /* หน้าเข้าสู่ระบบ: เติมชื่อผู้ใช้ล่าสุด (ถ้าเคยเลือก "จดจำฉัน") แล้วไปที่ช่องรหัสผ่าน */
+    var last = t === 'login' && !$('liName').value ? localStorage.getItem('amath_last_user') || '' : '';
+    if (last) $('liName').value = last;
+    modal('mdAuth', true);
+    setTimeout(function () { var f = $(t === 'signup' ? 'suName' : t === 'recover' ? 'rcName' : $('liName').value ? 'liPass' : 'liName'); if (f) f.focus(); }, 50);
+  }
   function accRun(btn, p, done) {
     if (S.accBusy) return; S.accBusy = true; btn.disabled = true; $('auMsg').textContent = 'กำลังดำเนินการ…'; $('auMsg').classList.add('wait');
     p().then(function (r) {
@@ -2550,13 +2560,19 @@
     /* ช่อง "จดจำฉัน": ใช้ค่าที่เลือกครั้งล่าสุดในเครื่องนี้ (เริ่มต้น = จดจำ) */
     $('liRemember').checked = localStorage.getItem('amath_remember') !== '0';
     Array.prototype.forEach.call($('auTabs').children, function (b) { b.onclick = function () { authTab(b.dataset.t); }; });
-    $('liGo').onclick = function () {
+    /* ใช้ <form> + ปุ่ม submit เพื่อให้เบราว์เซอร์จำชื่อผู้ใช้คู่กับรหัสผ่านได้ถูกต้อง (กด Enter ในช่องก็ส่งได้) */
+    function onSubmit(id, fn) { $(id).addEventListener('submit', function (e) { e.preventDefault(); fn(); }); }
+    onSubmit('auLogin', function () {
       var n = $('liName').value, p = $('liPass').value, keep = $('liRemember').checked;
       if (!cleanName(n) || !p) { $('auMsg').textContent = 'กรอกชื่อผู้ใช้และรหัสผ่าน'; return; }
-      try { localStorage.setItem('amath_remember', keep ? '1' : '0'); } catch (e) { }
+      try {
+        localStorage.setItem('amath_remember', keep ? '1' : '0');
+        /* จำชื่อผู้ใช้ล่าสุดไว้เติมให้ครั้งหน้า เฉพาะเมื่อเลือก "จดจำฉัน" (เครื่องใช้ร่วมกันจะไม่เก็บ) */
+        if (keep) localStorage.setItem('amath_last_user', cleanName(n)); else localStorage.removeItem('amath_last_user');
+      } catch (e) { }
       accRun($('liGo'), function () { return login(n, p, keep); }, function () { $('liPass').value = ''; toast('ยินดีต้อนรับ ' + ME.name); });
-    };
-    $('suGo').onclick = function () {
+    });
+    onSubmit('auSignup', function () {
       var n = $('suName').value, p = $('suPass').value, err = nameErr(n);
       if (err) { $('auMsg').textContent = err; return; }
       if (p.length < 6) { $('auMsg').textContent = 'รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร'; return; }
@@ -2565,16 +2581,17 @@
         $('suPass').value = $('suPass2').value = '';
         $('cdCode').textContent = fmtCode(code); modal('mdCode', true);
       });
-    };
-    $('rcGo').onclick = function () {
+    });
+    onSubmit('auRecover', function () {
       var n = $('rcName').value, c = normCode($('rcCode').value), p = $('rcPass').value;
       if (!cleanName(n)) { $('auMsg').textContent = 'กรอกชื่อผู้ใช้'; return; }
       if (c.length !== 8) { $('auMsg').textContent = 'รหัสกู้คืนมี 8 ตัว (เช่น ABCD-EF23)'; return; }
       if (p.length < 6) { $('auMsg').textContent = 'รหัสผ่านใหม่ต้องมีอย่างน้อย 6 ตัวอักษร'; return; }
       if (p !== $('rcPass2').value) { $('auMsg').textContent = 'ยืนยันรหัสผ่านไม่ตรงกัน'; return; }
       accRun($('rcGo'), function () { return recover(n, c, p); }, function () { $('rcPass').value = $('rcPass2').value = $('rcCode').value = ''; toast('ตั้งรหัสผ่านใหม่แล้ว เข้าสู่ระบบเรียบร้อย'); });
-    };
-    [['liPass', 'liGo'], ['suRole', 'suGo'], ['rcPass2', 'rcGo']].forEach(function (x) { $(x[0]).addEventListener('keydown', function (e) { if (e.key === 'Enter') $(x[1]).click(); }); });
+    });
+    /* ช่องเลือกตำแหน่ง (select) กด Enter ไม่ส่งฟอร์มเอง */
+    $('suRole').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); $('suGo').click(); } });
     $('cdCopy').onclick = function () { copyText($('cdCode').textContent); };
     $('cdOk').onclick = function () { modal('mdCode', false); toast('สมัครสมาชิกเรียบร้อย ยินดีต้อนรับ ' + (ME ? ME.name : '')); };
     /* โปรไฟล์ */

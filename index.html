@@ -16,7 +16,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="A-MATH">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<link rel="stylesheet" href="amath.css?v=20261207e">
+<link rel="stylesheet" href="amath.css?v=20261207f">
 </head>
 <body>
 <div class="bg"><i class="b1"></i><i class="b2"></i><i class="b3"></i><div class="grid"></div></div>
@@ -402,30 +402,30 @@
     <div id="auTabs" class="seg">
       <button data-t="login" class="on">เข้าสู่ระบบ</button><button data-t="signup">สมัครสมาชิก</button><button data-t="recover">ลืมรหัสผ่าน</button>
     </div>
-    <div id="auLogin" class="au-pane">
+    <form id="auLogin" novalidate class="au-pane">
       <label class="fld">ชื่อผู้ใช้<input id="liName" maxlength="16" autocomplete="username"></label>
       <label class="fld">รหัสผ่าน<input id="liPass" type="password" autocomplete="current-password"></label>
       <label class="au-remember"><input type="checkbox" id="liRemember" checked><span class="au-box" aria-hidden="true"></span><span>จดจำฉันไว้ในเครื่องนี้</span></label>
       <p class="hint left au-rmhint">ใช้เครื่องร่วมกับคนอื่น (เช่น คอมห้องคอม) ไม่ต้องติ๊ก ระบบจะออกจากระบบให้เองเมื่อปิดเบราว์เซอร์</p>
-      <button id="liGo" class="btn primary big">เข้าสู่ระบบ</button>
-    </div>
-    <div id="auSignup" class="au-pane hidden">
+      <button id="liGo" type="submit" class="btn primary big">เข้าสู่ระบบ</button>
+    </form>
+    <form id="auSignup" novalidate class="au-pane hidden">
       <label class="fld">ชื่อผู้ใช้ (2–16 ตัวอักษร ใช้แสดงในเกมและใช้เข้าสู่ระบบ)<input id="suName" maxlength="16" autocomplete="username"></label>
       <label class="fld">รหัสผ่าน (อย่างน้อย 6 ตัวอักษร)<input id="suPass" type="password" autocomplete="new-password"></label>
       <label class="fld">ยืนยันรหัสผ่าน<input id="suPass2" type="password" autocomplete="new-password"></label>
       <label class="fld">ตำแหน่ง
         <select id="suRole"><option value="student">นักเรียน/นักศึกษา</option><option value="teacher">ครู</option><option value="general">บุคคลทั่วไป</option></select>
       </label>
-      <button id="suGo" class="btn primary big">สมัครสมาชิก</button>
+      <button id="suGo" type="submit" class="btn primary big">สมัครสมาชิก</button>
       <p class="hint left">ไม่ต้องใช้อีเมล · หลังสมัครจะได้รหัสกู้คืนไว้ตั้งรหัสผ่านใหม่เมื่อลืม</p>
-    </div>
-    <div id="auRecover" class="au-pane hidden">
+    </form>
+    <form id="auRecover" novalidate class="au-pane hidden">
       <label class="fld">ชื่อผู้ใช้<input id="rcName" maxlength="16" autocomplete="username"></label>
       <label class="fld">รหัสกู้คืน (ได้ตอนสมัครสมาชิก)<input id="rcCode" maxlength="9" placeholder="XXXX-XXXX" autocomplete="off"></label>
       <label class="fld">รหัสผ่านใหม่ (อย่างน้อย 6 ตัวอักษร)<input id="rcPass" type="password" autocomplete="new-password"></label>
       <label class="fld">ยืนยันรหัสผ่านใหม่<input id="rcPass2" type="password" autocomplete="new-password"></label>
-      <button id="rcGo" class="btn primary big">ตั้งรหัสผ่านใหม่</button>
-    </div>
+      <button id="rcGo" type="submit" class="btn primary big">ตั้งรหัสผ่านใหม่</button>
+    </form>
     <p id="auMsg" class="msg"></p>
     <button id="auClose" class="btn link">ปิด</button>
   </div>
@@ -749,9 +749,9 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <script src="firebase-config.js"></script>
-<script src="amath-rules.js?v=20261207e"></script>
-<script src="amath-bot.js?v=20261207e"></script>
-<script src="amath-tour.js?v=20261207e"></script>
-<script src="amath-app.js?v=20261207e"></script>
+<script src="amath-rules.js?v=20261207f"></script>
+<script src="amath-bot.js?v=20261207f"></script>
+<script src="amath-tour.js?v=20261207f"></script>
+<script src="amath-app.js?v=20261207f"></script>
 </body>
 </html>
