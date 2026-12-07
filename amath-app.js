@@ -926,34 +926,75 @@
   function actorOf(u) { return teamOn() ? teamOf(u) || u : u; }
   function youT() { return isTeamId(me()) ? 'ทีมคุณ' : 'คุณ'; }
 
+  /* ---------- มุมมองกระดาน 2 มิติ / 3 มิติ (เลือกเองได้ จำไว้ในเครื่อง) ---------- */
+  function viewPref() { try { return localStorage.getItem('amath_view') === '2d' ? '2d' : '3d'; } catch (e) { return '3d'; } }
+  function paintView() {
+    var v = viewPref(), no3 = S.d3 === false || L3D.status === 'failed';
+    var b = $('btnView');
+    b.textContent = v === '3d' ? '▦ 2 มิติ' : '🎲 3 มิติ';
+    b.title = v === '3d' ? 'สลับเป็นกระดาน 2 มิติ (ลื่นกว่า เหมาะกับเครื่องที่กระตุก)' : 'สลับเป็นกระดาน 3 มิติ';
+    b.classList.toggle('hidden', no3);
+    document.querySelectorAll('#mnView [data-view]').forEach(function (x) { x.classList.toggle('on', x.dataset.view === (no3 ? '2d' : v)); x.disabled = no3 && x.dataset.view === '3d'; });
+    $('mnViewHint').textContent = no3 ? 'เครื่องนี้เปิดกระดาน 3 มิติไม่ได้ จึงใช้แบบ 2 มิติ' : v === '2d' ? 'แบบ 2 มิติใช้เครื่องน้อยกว่า เล่นได้ลื่นกว่า' : 'ถ้าเครื่องกระตุก ลองเปลี่ยนเป็น 2 มิติ';
+  }
+  function setView(v) {
+    try { localStorage.setItem('amath_view', v); } catch (e) { }
+    paintView();
+    var inGame = !!(S.room && game() && !$('scrGame').classList.contains('hidden'));
+    /* ยังไม่ได้สร้างกระดาน (เช่น อยู่หน้าแรก หรือกำลังโหลด 3 มิติ): ใช้ค่าใหม่ตอนสร้างกระดาน */
+    if (!S.built) { if (inGame) renderGame(); return; }
+    if (S.use3D === (v === '3d')) return;
+    if (S.drag) cancelDrag(false);
+    if (S.use3D) { window.AMATH3D.setHints([]); window.AMATH3D.reset(); }
+    S.built = false; S.introFor = S.code;   /* สลับกลางเกม: ไม่ต้องเล่นภาพเปิดเกมซ้ำ */
+    $('fx').innerHTML = '';
+    if (inGame) renderGame(); else buildBoard();
+    if (!$('stageLoad').classList.contains('hidden')) return;
+    if (inGame) toast(S.use3D ? 'เปลี่ยนเป็นกระดาน 3 มิติแล้ว' : 'เปลี่ยนเป็นกระดาน 2 มิติแล้ว');
+  }
   function buildBoard() {
     if (S.built) return true;
-    if (L3D.status === 'loading') { $('stageLoad').classList.remove('hidden'); return false; }
+    var want3 = viewPref() === '3d' && S.d3 !== false;
+    if (want3 && L3D.status === 'idle') load3D();
+    if (want3 && L3D.status === 'loading') { $('stageLoad').classList.remove('hidden'); return false; }
     $('stageLoad').classList.add('hidden');
     S.built = true;
-    /* กระดาน 3 มิติ ถ้าเครื่องไม่รองรับ WebGL จะใช้กระดาน 2 มิติแทน */
-    if (L3D.status === 'ready' && window.AMATH3D && window.AMATH3D.init($('stage3d'), localStorage.getItem('amath_quality') || 'auto')) {
-      S.use3D = true;
-      document.body.classList.add('is3d');
-      $('boardWrap').classList.add('hidden');
-      window.AMATH3D.onTap(null);
-      window.AMATH3D.onQuality(showQuality);
-      showQuality();
-      return true;
+    /* กระดาน 3 มิติ ถ้าเครื่องไม่รองรับ WebGL หรือผู้เล่นเลือกแบบ 2 มิติ จะใช้กระดาน 2 มิติ */
+    if (want3 && L3D.status === 'ready' && window.AMATH3D) {
+      if (S.d3 !== true) S.d3 = !!window.AMATH3D.init($('stage3d'), localStorage.getItem('amath_quality') || 'auto');
+      if (S.d3) {
+        S.use3D = true;
+        document.body.classList.add('is3d');
+        $('stage3d').classList.remove('hidden');
+        $('boardWrap').classList.add('hidden');
+        window.AMATH3D.onTap(null);
+        window.AMATH3D.onQuality(showQuality);
+        showQuality(); paintView();
+        setTimeout(function () { window.dispatchEvent(new Event('resize')); }, 30);
+        return true;
+      }
     }
+    S.use3D = false;
+    document.body.classList.remove('is3d');
     $('stage3d').classList.add('hidden');
-    var b = $('board'), h = '';
-    for (var r = 0; r < 15; r++) for (var c = 0; c < 15; c++) {
-      var pr = A.premium(r, c);
-      h += '<div class="cell ' + pr + '" data-r="' + r + '" data-c="' + c + '"></div>';
+    $('boardWrap').classList.remove('hidden');
+    var b = $('board');
+    if (b.children.length !== 225) {
+      var h = '';
+      for (var r = 0; r < 15; r++) for (var c = 0; c < 15; c++) {
+        var pr = A.premium(r, c);
+        h += '<div class="cell ' + pr + '" data-r="' + r + '" data-c="' + c + '"></div>';
+      }
+      b.innerHTML = h;
     }
-    b.innerHTML = h;
+    showQuality(); paintView();
     sizeBoard();
     return true;
   }
 
   /* ---------- โหลดกระดาน 3 มิติพร้อมแถบความคืบหน้า ---------- */
-  var L3D = { status: 'loading', pct: 0 };
+  /* status: idle (ยังไม่โหลด เพราะเลือก 2 มิติไว้) · loading · ready · failed */
+  var L3D = { status: 'idle', pct: 0 };
   function updLoad() {
     var t = L3D.status === 'loading' ? 'กำลังเตรียมกระดาน 3 มิติ… ' + L3D.pct + '%' : '';
     ['homeLoad', 'stageLoad'].forEach(function (id) {
@@ -965,8 +1006,10 @@
     });
   }
   function load3D() {
+    if (L3D.status !== 'idle') return;
+    L3D.status = 'loading'; L3D.pct = 0; updLoad();
     function done(ok) {
-      L3D.status = ok && window.AMATH3D ? 'ready' : 'failed'; L3D.pct = 100; updLoad();
+      L3D.status = ok && window.AMATH3D ? 'ready' : 'failed'; L3D.pct = 100; updLoad(); paintView();
       if (S.room && S.room.meta && S.room.meta.status !== 'lobby' && !$('scrGame').classList.contains('hidden')) renderGame();
     }
     function tag() { var sc = document.createElement('script'); sc.src = 'amath-3d.js'; sc.onload = function () { done(true); }; sc.onerror = function () { done(false); }; document.body.appendChild(sc); }
@@ -991,7 +1034,8 @@
   /* ---------- คุณภาพภาพ ---------- */
   var QNAME = { auto: 'อัตโนมัติ', high: 'สูง', medium: 'กลาง', low: 'ประหยัด' };
   function showQuality() {
-    if (!S.use3D) { $('mnQWrap').classList.add('hidden'); return; }
+    $('mnQWrap').classList.toggle('hidden', !S.use3D);
+    if (!S.use3D) return;
     var q = window.AMATH3D.quality();
     $('mnQuality').value = q.mode;
     $('mnQHint').textContent = q.mode === 'auto' ? 'ตอนนี้ใช้ระดับ: ' + QNAME[q.level] + ' (ปรับลดเองถ้าเครื่องเล่นไม่ลื่น)' : '';
@@ -1155,6 +1199,22 @@
   function sizeBoard() {
     if (S.use3D) { $('btnZoom').textContent = window.AMATH3D.isZoomed() ? 'ย่อกระดาน' : 'ขยายกระดาน'; return; }
     var wrap = $('boardWrap');
+    /* จอกว้าง (แนวนอน ≥ 900px): กระดาน 2 มิติขยายเต็มพื้นที่ของเวที · คำอธิบายช่องอยู่มุมซ้ายบน ปุ่มอยู่มุมขวาบน */
+    if (window.matchMedia && window.matchMedia('(min-width: 900px) and (orientation: landscape)').matches) {
+      var st = $('stage'), lay = document.querySelector('.glayout'), cs = getComputedStyle(lay);
+      var gap = parseFloat(cs.rowGap) || 0, below = 0;
+      ['.gstatus-row', '#playArea', '#watchPanel', '#orgPanel'].forEach(function (q) { var el = document.querySelector(q); if (el && el.offsetHeight) below += el.offsetHeight + gap; });
+      var hAvail = lay.getBoundingClientRect().bottom - (parseFloat(cs.paddingBottom) || 0) - st.getBoundingClientRect().top - below - 4;
+      var side = Math.max(document.querySelector('.stage .legend').offsetWidth, document.querySelector('.stage .stagebtns').offsetWidth) + 14;
+      var wAvail = st.clientWidth - side * 2;
+      var av = Math.max(220, Math.min(wAvail, hAvail));
+      var sz = Math.floor((av - 20) / 15);
+      if (S.zoom) sz = Math.floor(sz * 1.75);
+      document.documentElement.style.setProperty('--cellsize', sz + 'px');
+      wrap.style.maxHeight = S.zoom ? Math.floor(av) + 'px' : '';
+      $('btnZoom').textContent = S.zoom ? 'ย่อกระดาน' : 'ขยายกระดาน';
+      return;
+    }
     var w = Math.min(wrap.parentElement.clientWidth, 600) - 6;
     /* ความสูงที่เหลือให้กระดาน = ความสูงจอ − ส่วนอื่นของหน้าเล่น */
     var other = document.querySelector('.gbar').offsetHeight + 22;
@@ -2091,7 +2151,7 @@
     if (el.parentNode !== host) host.appendChild(el);
     el.classList.toggle('docked', dock);
     document.body.classList.toggle('chat-docked', dock);
-    if (S.use3D && dock !== S.wasDocked) { S.wasDocked = dock; setTimeout(function () { window.dispatchEvent(new Event('resize')); }, 30); }
+    if (dock !== S.wasDocked) { S.wasDocked = dock; setTimeout(function () { window.dispatchEvent(new Event('resize')); }, 30); }
   }
   function lastTs() { var m = S.chat && S.chat.msgs; return m && m.length ? m[m.length - 1].ts || 0 : 0; }
   function setUnread(n) {
@@ -3381,6 +3441,8 @@
     $('btnExOk').onclick = confirmExchange;
     $('btnExCancel').onclick = function () { S.exMode = false; S.exSel = {}; renderGame(); };
     $('btnPass').onclick = doPass;
+    $('btnView').onclick = function () { setView(viewPref() === '3d' ? '2d' : '3d'); };
+    document.querySelectorAll('#mnView [data-view]').forEach(function (b) { b.onclick = function () { setView(b.dataset.view); }; });
     $('btnZoom').onclick = function () { if (S.use3D) window.AMATH3D.setZoom(!window.AMATH3D.isZoomed()); else S.zoom = !S.zoom; sizeBoard(); };
     $('btnSound').textContent = SFX.muted() ? '🔇' : '🔊';
     $('btnSound').onclick = function () { $('btnSound').textContent = SFX.toggle() ? '🔇' : '🔊'; SFX.play('pick'); };
@@ -3447,7 +3509,9 @@
   /* ---------------- เริ่มต้น ---------------- */
   function init() {
     bind(); buildRulesTable(); applyOpts(null); bindInstall();
-    updLoad(); load3D();
+    /* เลือกแบบ 2 มิติไว้: ไม่ต้องโหลดไฟล์ 3 มิติ (เครื่องเบาลง) · โหลดเมื่อสลับกลับเป็น 3 มิติ */
+    updLoad(); if (viewPref() === '3d') load3D();
+    paintView();
     $('inName').value = localStorage.getItem('amath_name') || '';
     $('meAvatar').textContent = initial(myName() || '?');
     showStats();

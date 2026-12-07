@@ -16,7 +16,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="A-MATH">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<link rel="stylesheet" href="amath.css?v=20261203c">
+<link rel="stylesheet" href="amath.css?v=20261207b">
 </head>
 <body>
 <div class="bg"><i class="b1"></i><i class="b2"></i><i class="b3"></i><div class="grid"></div></div>
@@ -230,7 +230,10 @@
             <span><i class="sw B"></i>×3 เบี้ย</span>
             <span><i class="sw O"></i>×2 เบี้ย</span>
           </div>
-          <button id="btnZoom" class="btn tiny ghost zoombtn">ขยายกระดาน</button>
+          <div class="stagebtns">
+            <button id="btnView" class="btn tiny ghost zoombtn viewbtn" title="สลับมุมมองกระดาน">▦ 2 มิติ</button>
+            <button id="btnZoom" class="btn tiny ghost zoombtn">ขยายกระดาน</button>
+          </div>
           <div id="stageLoad" class="stage-load hidden"><div class="loadbox"><div class="lt"></div><div class="lb"><i></i></div></div></div>
         </div>
         <div class="gstatus-row">
@@ -569,6 +572,14 @@
       <button id="mnHome" class="btn ghost big">🏠 กลับหน้าแรก</button>
       <button id="mnResign" class="btn big solid resign hidden">🏳 ขอยอมแพ้</button>
     </div>
+    <div id="mnView" class="mn-view">
+      <div class="fld-t">มุมมองกระดาน</div>
+      <div class="vseg">
+        <button type="button" class="btn ghost" data-view="3d">🎲 3 มิติ</button>
+        <button type="button" class="btn ghost" data-view="2d">▦ 2 มิติ (ลื่นกว่า)</button>
+      </div>
+      <p id="mnViewHint" class="hint left"></p>
+    </div>
     <div id="mnQWrap">
       <label class="fld">คุณภาพภาพ 3 มิติ
         <select id="mnQuality">
@@ -720,9 +731,9 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <script src="firebase-config.js"></script>
-<script src="amath-rules.js?v=20261203c"></script>
-<script src="amath-bot.js?v=20261203c"></script>
-<script src="amath-tour.js?v=20261203c"></script>
-<script src="amath-app.js?v=20261203c"></script>
+<script src="amath-rules.js?v=20261207b"></script>
+<script src="amath-bot.js?v=20261207b"></script>
+<script src="amath-tour.js?v=20261207b"></script>
+<script src="amath-app.js?v=20261207b"></script>
 </body>
 </html>

@@ -1576,3 +1576,23 @@ body.pj-on { overflow: hidden; }
 .chat-in .chat-tm.on { background: var(--accent, #22d3ee); color: #fff; border-radius: 0.625rem; }
 .chat-list .cm.tm { border-style: dashed; }
 .chat-list .cm.tm .cn { font-weight: 700; }
+
+/* ---------- ปุ่มสลับมุมมองกระดาน 2 มิติ / 3 มิติ ---------- */
+.stage .stagebtns { position: absolute; right: 0.5rem; bottom: 0.5rem; z-index: 2; display: flex; flex-direction: column; align-items: flex-end; gap: 0.375rem; }
+.stage .stagebtns .zoombtn { position: static; float: none; margin: 0; }
+body:not(.is3d) .stage .stagebtns { position: static; float: right; flex-direction: row; margin-top: 0.375rem; }
+@media (min-width: 900px) and (orientation: landscape) { .stage .stagebtns { top: 0.625rem; right: 0.625rem; bottom: auto; } }
+.mn-view { margin: 0.75rem 0 0.25rem; text-align: left; }
+.mn-view .fld-t { font-size: 0.875rem; color: var(--muted); margin-bottom: 0.375rem; }
+.mn-view .vseg { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+.mn-view .vseg .btn { padding: 0.625rem 0.5rem; }
+.mn-view .vseg .btn.on { background: var(--primary); border-color: var(--primary); color: #fff; }
+.mn-view .vseg .btn:disabled { opacity: .45; }
+
+/* ---------- กระดาน 2 มิติบนจอกว้าง: ขยายเต็มพื้นที่ คำอธิบายช่องมุมซ้ายบน ปุ่มมุมขวาบน ---------- */
+@media (min-width: 900px) and (orientation: landscape) {
+  body:not(.is3d) #stage { display: flex; align-items: center; justify-content: center; min-height: 0; }
+  body:not(.is3d) .stage .legend { position: absolute; top: 0.625rem; left: 0.625rem; margin: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 0.3125rem; }
+  body:not(.is3d) .stage .stagebtns { position: absolute; top: 0.625rem; right: 0.625rem; float: none; flex-direction: column; align-items: flex-end; margin: 0; }
+  body:not(.is3d) .board-wrap { margin: 0; }
+}
