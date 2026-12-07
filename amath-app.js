@@ -89,8 +89,16 @@
       /* บัญชีสมาชิก (อีเมลภายในระบบ ผู้ใช้ไม่เห็น) */
       authUser: function () { var u = auth.currentUser; return u ? { uid: u.uid, anon: u.isAnonymous } : null; },
       authCreate: function (email, pw) { return auth.createUserWithEmailAndPassword(email, pw).then(function (c) { return c.user.uid; }); },
-      authSignIn: function (email, pw) { return auth.signInWithEmailAndPassword(email, pw).then(function (c) { return c.user.uid; }); },
-      authOut: function () { return auth.signOut().then(function () { return auth.signInAnonymously(); }).then(function (c) { return c.user.uid; }); }
+      /* remember === false: ไม่จดจำ (ออกจากระบบเองเมื่อปิดเบราว์เซอร์/แอป) · ค่าอื่น: จดจำไว้ในเครื่อง */
+      authSignIn: function (email, pw, remember) {
+        var P = firebase.auth.Auth.Persistence;
+        return auth.setPersistence(remember === false ? P.SESSION : P.LOCAL)
+          .then(function () { return auth.signInWithEmailAndPassword(email, pw); }).then(function (c) { return c.user.uid; });
+      },
+      authOut: function () {
+        return auth.signOut().then(function () { return auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL); })
+          .then(function () { return auth.signInAnonymously(); }).then(function (c) { return c.user.uid; });
+      }
     };
   }
 
@@ -2471,11 +2479,11 @@
       });
     }).catch(function (e) { return guestAgain().then(function () { throw e; }); });
   }
-  function login(name, pw) {
+  function login(name, pw, remember) {
     var n;
     return DB.get('amath/names/' + nkey(name)).then(function (x) {
       n = x; if (!n) throw { msg: 'ไม่พบชื่อผู้ใช้นี้' };
-      return DB.authSignIn(n.e + MDOM, pw);
+      return DB.authSignIn(n.e + MDOM, pw, remember);
     }).then(function (uid) {
       return DB.get('amath/mem/' + n.p).then(function (m) {
         if (!m || m.own !== uid) throw { msg: 'บัญชีนี้ใช้งานไม่ได้' };
@@ -2539,11 +2547,14 @@
     $('t10More').onclick = openRank;
     $('t10List').onclick = function (e) { var li = e.target.closest('[data-p]'); if (li) openUser(li.dataset.p); };
     $('auClose').onclick = function () { modal('mdAuth', false); };
+    /* ช่อง "จดจำฉัน": ใช้ค่าที่เลือกครั้งล่าสุดในเครื่องนี้ (เริ่มต้น = จดจำ) */
+    $('liRemember').checked = localStorage.getItem('amath_remember') !== '0';
     Array.prototype.forEach.call($('auTabs').children, function (b) { b.onclick = function () { authTab(b.dataset.t); }; });
     $('liGo').onclick = function () {
-      var n = $('liName').value, p = $('liPass').value;
+      var n = $('liName').value, p = $('liPass').value, keep = $('liRemember').checked;
       if (!cleanName(n) || !p) { $('auMsg').textContent = 'กรอกชื่อผู้ใช้และรหัสผ่าน'; return; }
-      accRun($('liGo'), function () { return login(n, p); }, function () { $('liPass').value = ''; toast('ยินดีต้อนรับ ' + ME.name); });
+      try { localStorage.setItem('amath_remember', keep ? '1' : '0'); } catch (e) { }
+      accRun($('liGo'), function () { return login(n, p, keep); }, function () { $('liPass').value = ''; toast('ยินดีต้อนรับ ' + ME.name); });
     };
     $('suGo').onclick = function () {
       var n = $('suName').value, p = $('suPass').value, err = nameErr(n);
