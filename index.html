@@ -16,7 +16,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="A-MATH">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<link rel="stylesheet" href="amath.css?v=20261207f">
+<link rel="stylesheet" href="amath.css?v=20261207g">
 </head>
 <body>
 <div class="bg"><i class="b1"></i><i class="b2"></i><i class="b3"></i><div class="grid"></div></div>
@@ -151,6 +151,17 @@
           <span id="lbWatch" class="pill">👁 ผู้ชม 0</span>
         </div>
         <p id="lbOrg" class="orgline hidden"></p>
+        <div id="lbShare" class="share-box">
+          <div id="lbQr" class="qr-box" role="img"></div>
+          <div class="share-side">
+            <div class="share-t">ชวนเพื่อนเข้าห้อง</div>
+            <div class="share-d">ให้เพื่อนสแกน QR ด้วยกล้องมือถือ หรือส่งลิงก์ให้ กดแล้วเข้าห้องนี้ได้ทันที</div>
+            <div class="share-btns">
+              <button id="btnShare" class="btn primary small">🔗 แชร์ลิงก์</button>
+              <button id="btnCopyLink" class="btn ghost small">⧉ คัดลอกลิงก์</button>
+            </div>
+          </div>
+        </div>
         <p class="hint">ให้เพื่อนกรอกรหัสนี้ที่หน้าแรก · เล่นได้ 2–4 คน · คนอื่นกด 👁 เข้าชม ได้</p>
       </div>
 
@@ -749,9 +760,10 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <script src="firebase-config.js"></script>
-<script src="amath-rules.js?v=20261207f"></script>
-<script src="amath-bot.js?v=20261207f"></script>
-<script src="amath-tour.js?v=20261207f"></script>
-<script src="amath-app.js?v=20261207f"></script>
+<script src="amath-rules.js?v=20261207g"></script>
+<script src="amath-bot.js?v=20261207g"></script>
+<script src="amath-tour.js?v=20261207g"></script>
+<script src="qrcode.js?v=20261207g"></script>
+<script src="amath-app.js?v=20261207g"></script>
 </body>
 </html>

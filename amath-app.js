@@ -347,7 +347,11 @@
     var t = $('toast'); t.textContent = m; t.classList.toggle('err', !!err); t.classList.remove('hidden');
     clearTimeout(toastT); toastT = setTimeout(function () { t.classList.add('hidden'); }, err ? 4200 : 3200);
   }
-  function homeMsg(m) { $('homeMsg').textContent = m || ''; }
+  function homeMsg(m) {
+    $('homeMsg').textContent = m || '';
+    /* เข้าห้องจากลิงก์เชิญ/QR: แจ้งปัญหาเป็นแถบแจ้งเตือนให้เห็นทันที (เช่น ห้องเต็ม ไม่พบห้อง) */
+    if (S.linkJoin && m && m !== 'กำลังเข้าห้อง…' && m !== 'กำลังเชื่อมต่อ…') { S.linkJoin = false; toast(m, true); }
+  }
   var cfCb = null;
   function confirmBox(title, text, cb, labels) {
     $('cfTitle').textContent = title; $('cfText').textContent = text; cfCb = cb;
@@ -488,6 +492,7 @@
   }
 
   function enter(code) {
+    S.linkJoin = false;
     homeMsg('');
     leaveSub();
     resetLocal(code);
@@ -651,6 +656,7 @@
     if (room.meta.organizer) $('lbOrg').textContent = '🎖 ผู้คุมเกม: ' + (room.meta.hostName || '') + (S.org ? ' (ฉัน)' : '');
     if (room.meta.chal) { $('lbOrg').classList.remove('hidden'); $('lbOrg').textContent = room.meta.tour ? '🏅 ' + (room.meta.chalN || '') : '⚔️ ห้องท้าแข่ง: ' + (room.meta.chalN || ''); }
     $('lbCode').textContent = S.code;
+    paintShare(room);
     var key = JSON.stringify([ids, room.players, room.meta.host, isHost, team, room.meta.teams || null]);
     if (S.lobbyKey !== key) {
       S.lobbyKey = key;
@@ -702,6 +708,42 @@
     $('lbWait').lastChild.textContent = S.watch ? ' คุณกำลังเข้าชม · รอ' + who + 'กดเริ่มเกม' : ' รอ' + who + 'กดเริ่มเกม';
     $('btnLeave').textContent = S.org ? 'ปิดห้อง' : S.watch ? 'ออกจากการชม' : 'ออกจากห้อง';
     updateChatUI();
+  }
+  /* ---------- QR และลิงก์เชิญเพื่อนเข้าห้อง (index.html?join=รหัส) ---------- */
+  function joinLink(code) { return location.origin + location.pathname.replace(/[^/]*$/, '') + 'index.html?join=' + code; }
+  function paintShare(room) {
+    /* ห้องท้าแข่ง/ทัวร์นาเมนต์เป็นห้องเฉพาะคู่ ไม่ต้องเชิญคนอื่น */
+    var on = !room.meta.chal;
+    $('lbShare').classList.toggle('hidden', !on);
+    if (!on || S.qrFor === S.code) return;
+    var box = $('lbQr'), url = joinLink(S.code);
+    if (!window.qrcode) { box.innerHTML = ''; return; }
+    try {
+      var q = window.qrcode(0, 'M'); q.addData(url); q.make();
+      box.innerHTML = q.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+      box.setAttribute('aria-label', 'QR สำหรับเข้าห้อง ' + S.code);
+      S.qrFor = S.code;
+    } catch (e) { box.innerHTML = ''; }
+  }
+  function copyLink(url, ok) {
+    try { navigator.clipboard.writeText(url).then(function () { toast(ok); }, function () { toast(url); }); } catch (e) { toast(url); }
+  }
+  function shareRoom() {
+    var url = joinLink(S.code), text = 'มาเล่น A-MATH ด้วยกัน! รหัสห้อง ' + S.code;
+    if (navigator.share) {
+      navigator.share({ title: 'A-MATH ออนไลน์', text: text, url: url }).catch(function (e) { if (!e || e.name !== 'AbortError') copyLink(url, 'คัดลอกลิงก์เชิญแล้ว ส่งให้เพื่อนได้เลย'); });
+    } else copyLink(url, 'คัดลอกลิงก์เชิญแล้ว ส่งให้เพื่อนได้เลย');
+  }
+  /* เปิดจากลิงก์เชิญ: มีชื่อแล้วเข้าห้องเลย · ยังไม่มีชื่อให้พิมพ์ชื่อก่อน */
+  function openJoinLink(code) {
+    try { history.replaceState(null, '', location.pathname); } catch (e) { }
+    $('inCode').value = code; S.linkJoin = true;
+    if (myName()) { S.solo = false; joinRoom(code); return true; }
+    toast('พิมพ์ชื่อของคุณ แล้วกด เข้าร่วมเล่น เพื่อเข้าห้อง ' + code);
+    var inp = $('inName'); inp.classList.add('need');
+    try { inp.scrollIntoView({ block: 'center' }); } catch (e) { }
+    inp.focus({ preventScroll: true });
+    return true;
   }
   /* ปุ่มเลือกทีมในห้องรอ: แก้ทีมของตัวเองได้ · เจ้าของห้อง/ผู้คุมเกมจัดทีมให้ทุกคนได้ */
   function teamCtl(u, pl, isHost) {
@@ -3420,6 +3462,8 @@
     $('btnCreate').onclick = createRoom;
     $('btnJoin').onclick = function () { joinRoom($('inCode').value); };
     $('btnWatch').onclick = function () { localStorage.setItem('amath_name', myName()); watchRoom($('inCode').value); };
+    $('btnShare').onclick = shareRoom;
+    $('btnCopyLink').onclick = function () { copyLink(joinLink(S.code), 'คัดลอกลิงก์เชิญแล้ว ส่งให้เพื่อนได้เลย'); };
     $('btnCopy').onclick = function () {
       var c = S.code || '';
       try { navigator.clipboard.writeText(c).then(function () { toast('คัดลอกรหัสห้อง ' + c + ' แล้ว'); }, function () { toast('รหัสห้อง ' + c); }); } catch (e) { toast('รหัสห้อง ' + c); }
@@ -3566,6 +3610,9 @@
       loadAccess().then(function () { if (!S.code) DB.sleepSoon(function () { return !S.code; }); });
       /* ลิงก์จากหน้าผู้ดูแล: index.html?org=รหัส (คุมเกม) หรือ ?watch=รหัส (เข้าชม) — แต่ละแท็บจำห้องของตัวเอง */
       if (/^\d{4}$/.test(qo || qw || '')) { S.solo = false; watchRoom(qo || qw, false); return; }
+      var qj = qs.get('join');
+      if (/^\d{4}$/.test(qj || '') && qj !== localStorage.getItem('amath_room') && openJoinLink(qj)) return;
+      if (qj) { try { history.replaceState(null, '', location.pathname); } catch (e) { } }
       var last = localStorage.getItem('amath_room');
       if (last) {
         S.solo = localStorage.getItem('amath_solo') === '1';
