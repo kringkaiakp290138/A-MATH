@@ -926,7 +926,7 @@
   }
   /* เจ้าของห้องเป็นผู้สั่งบอทเดิน */
   function driveBots(gm) {
-    if (!gm || gm.over || !S.room || (S.watch && !S.org) || botDriver(gm) !== S.uid) return;
+    if (!gm || gm.over || !S.room || (S.watch && !S.org) || botDriver(gm) !== S.uid || isPaused()) return;
     var u = gm.order[gm.turn], p = S.room.players[u];
     if (!p || !p.bot || S.botBusy === gm.moveNo) return;
     S.botBusy = gm.moveNo;
@@ -934,6 +934,8 @@
     botThink(fullGame(S.room), u, p.level).then(function (res) {
       setTimeout(function () {
         if (S.code !== code) return;
+        /* พักเกมระหว่างบอทคิด: ยังไม่ลง รอเล่นต่อแล้วค่อยคิดใหม่ */
+        if (isPaused()) { S.botBusy = null; return; }
         txGame(code, function (cur) {
           var g = A.norm(cur), now = D().now(), r;
           if (g.moveNo !== moveNo || g.over) return { __err: 'skip' };
@@ -945,6 +947,32 @@
         });
       }, Math.max(0, minWait - (Date.now() - t0), (S.fxUntil || 0) - Date.now() + 300));
     });
+  }
+
+  /* ---------- พักเกม (เฉพาะเล่นกับบอท) ----------
+     meta.pausedAt = เวลาที่กดพัก · ระหว่างพัก: เวลาไม่เดิน บอทไม่คิด กระดานถูกบังไว้
+     กดเล่นต่อ: เลื่อนเวลาเริ่มตาปัจจุบันออกไปเท่ากับช่วงที่พัก เวลาที่เหลือจึงเท่าเดิม */
+  function isPaused() { return !!(S.solo && S.room && S.room.meta && S.room.meta.pausedAt); }
+  function setPause(on) {
+    if (!S.solo || !S.code) return;
+    if (on && S.drag) cancelDrag(false);
+    txOn(rootP() + S.code, function (cur) {
+      if (!cur || !cur.meta || !cur.game || cur.game.over) return { __err: 'skip' };
+      var now = D().now();
+      if (on) { if (cur.meta.pausedAt) return { __err: 'skip' }; cur.meta.pausedAt = now; }
+      else {
+        if (!cur.meta.pausedAt) return { __err: 'skip' };
+        if (cur.game.turnStart) cur.game.turnStart += Math.max(0, now - cur.meta.pausedAt);
+        delete cur.meta.pausedAt;
+      }
+      return cur;
+    });
+  }
+  function paintPause(gm) {
+    var can = !!(S.solo && gm && !gm.over && S.room.meta.status === 'playing'), on = can && isPaused();
+    $('btnPause').classList.toggle('hidden', !can);
+    $('pauseOv').classList.toggle('hidden', !on);
+    document.body.classList.toggle('paused', on);
   }
 
   /* คนขับบอท: เจ้าของห้อง ถ้าเจ้าของห้องออกไป ให้คนถัดไปที่ยังอยู่ในเกมทำแทน */
@@ -1424,6 +1452,7 @@
       /* หน้าต่างผลการแข่งขัน: ชนะ = ฉลอง (พลุกระดาษ ถ้วยรางวัล) · แพ้ = ปลอบใจ (เมฆฝน) แทนแท่นอันดับบนกระดานแบบเดิม */
       setTimeout(function () { if (S.room && S.code === code0) showEnd(gm); }, delay + 300);
     }
+    paintPause(gm);
     driveBots(gm);
     tick();
   }
@@ -2103,6 +2132,8 @@
   function tick() {
     if (S.room && S.room.game && S.room.meta && S.room.meta.status === 'playing' && !$('scrGame').classList.contains('hidden')) { paintPresence(S.room.game); checkForfeit(); }
     var el = $('gTimer'), gm = S.room && S.room.game && S.room.meta.status === 'playing' ? S.room.game : null;
+    /* พักเกมอยู่: นาฬิกาค้างค่าเดิม ไม่นับเวลา ไม่ข้ามตา */
+    if (gm && !gm.over && isPaused()) return;
     if (!gm || gm.over || $('scrGame').classList.contains('hidden')) { el.textContent = '--:--'; el.classList.remove('warn'); if (S.use3D && gm && gm.over) window.AMATH3D.setClock('--:--', false); return; }
     if (gm.time && gm.time.mode === 'total') { tickTotal(gm, el); return; }
     var lim = (S.room.meta.timeLimit || 180) * 1000;
@@ -3517,6 +3548,8 @@
     bindChat();
     bindDrag();
     $('rack').addEventListener('click', function (e) { if (S.suppressClick) return; var t = e.target.closest('.rtile'); if (t && !t.classList.contains('used')) onRackTap(+t.dataset.i); });
+    $('btnPause').onclick = function () { setPause(true); };
+    $('btnResume').onclick = function () { setPause(false); };
     $('btnSubmit').onclick = submit;
     $('btnRecall').onclick = function () { if (S.pending.length) SFX.play('lift'); S.pending = []; renderGame(); };
     $('btnShuffle').onclick = function () { for (var i = S.view.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = S.view[i]; S.view[i] = S.view[j]; S.view[j] = t; } renderGame(); };
